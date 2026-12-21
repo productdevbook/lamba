@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem?.refresh()
         }
         pomodoro.onChange = { [weak statusItem] in statusItem?.refresh() }
-        agents.onChange = { [weak model] in model?.refresh() }
+        agents.onChange = { [weak model] in model?.agentsChanged() }
         agents.onFinish = { [weak model] in model?.announce($0) }
         pomodoro.onFocusEnded = { [activity, weak model] start, end, completed in
             activity.focusEnded(start: start, end: end, completed: completed)

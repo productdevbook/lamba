@@ -53,6 +53,7 @@ final class AppModel: ObservableObject {
     /// A session that just finished: the Dock briefly turns into a notification for it.
     @Published private(set) var announcement: AgentSessionInfo?
     private var announcementToken = 0
+    private var isRefreshScheduled = false
     /// SSH hosts set up for Claude Code, and whether Lamba is connected to them.
     @Published private(set) var remoteMachines: [RemoteMachine] = []
     weak var tunnels: SSHTunnels?
@@ -114,18 +115,38 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Agents report every tool call: a dozen busy sessions send many a second. A session that
+    /// starts, waits or finishes shows right away; a new tool name can wait a moment.
+    func agentsChanged() {
+        func events(_ sessions: [AgentSessionInfo]) -> [String: AgentEvent] {
+            Dictionary(sessions.map { ($0.id, $0.state.event) }, uniquingKeysWith: { first, _ in first })
+        }
+        if agents.prompt != permission || events(agents.sessions) != events(agentSessions) { return refresh() }
+        guard !isRefreshScheduled else { return }
+        isRefreshScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.isRefreshScheduled = false
+            self?.refresh()
+        }
+    }
+
+    /// `@Published` announces every assignment, and each one redraws the Dock.
+    private func update<Value: Equatable>(_ property: ReferenceWritableKeyPath<AppModel, Value>, to value: Value) {
+        if self[keyPath: property] != value { self[keyPath: property] = value }
+    }
+
     func refresh() {
-        mode = light.mode
+        update(\.mode, to: light.mode)
         // Without a MagSafe LED, only a missing helper matters.
-        error = isSupported || light.lastError == L10n.helperNotRunning ? light.lastError : nil
-        visibleLight = light.current.resolved(for: power.state)
-        chargeState = power.state
-        agent = agents.summary
-        permission = agents.prompt
-        agentSessions = agents.sessions
-        remoteMachines = tunnels?.status.map { RemoteMachine(name: $0.host, isConnected: $0.connected) } ?? []
-        pomodoro = pomodoroController.snapshot
-        pomodoroSettings = pomodoroController.settings
+        update(\.error, to: isSupported || light.lastError == L10n.helperNotRunning ? light.lastError : nil)
+        update(\.visibleLight, to: light.current.resolved(for: power.state))
+        update(\.chargeState, to: power.state)
+        update(\.agent, to: agents.summary)
+        update(\.permission, to: agents.prompt)
+        update(\.agentSessions, to: agents.sessions)
+        update(\.remoteMachines, to: tunnels?.status.map { RemoteMachine(name: $0.host, isConnected: $0.connected) } ?? [])
+        update(\.pomodoro, to: pomodoroController.snapshot)
+        update(\.pomodoroSettings, to: pomodoroController.settings)
         KeyboardLight.shared.mood = keyboardMood
     }
 

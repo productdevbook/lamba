@@ -101,7 +101,8 @@ struct IslandsDockView: View {
     // MARK: Apps island
 
     private var appsIsland: some View {
-        ShrinkToFit(sizes: [IslandMetrics.tile, 32, 24, 18]) { appRow(tileSize: $0) }
+        ShrinkToFit(value: rowState, sizes: [IslandMetrics.tile, 32, 24, 18]) { appRow(tileSize: $0) }
+        .equatable()
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: appItems.map(\.id))
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: appItems.map(\.isActive))
         // While a session's finish is announced, the island's content steps aside and its space
@@ -125,9 +126,15 @@ struct IslandsDockView: View {
         .layoutPriority(-1)
     }
 
+    private var chipContext: DockContext? { contexts.contexts.count > 1 ? contexts.current : nil }
+
+    private var rowState: AppRowState {
+        AppRowState(pinned: dock.pinned, others: dock.others, windows: windowCounts.counts, launching: launching, hovered: hovered, context: chipContext)
+    }
+
     private func appRow(tileSize: CGFloat) -> some View {
         HStack(spacing: tileSize < 32 ? 2 : 4) {
-            if contexts.contexts.count > 1, let context = contexts.current {
+            if let context = chipContext {
                 ContextChip(context: context, contexts: contexts)
                 islandDivider
             }

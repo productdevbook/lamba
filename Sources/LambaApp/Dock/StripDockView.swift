@@ -11,7 +11,11 @@ enum StripMetrics {
 }
 
 /// An app section that shrinks its icons when the screen can't fit them at full size.
-struct ShrinkToFit<Content: View>: View {
+///
+/// Measuring builds the row several times over, so it only happens when `value` changes: that must
+/// hold everything the row shows. Use with `.equatable()`.
+struct ShrinkToFit<Value: Equatable, Content: View>: View, Equatable {
+    let value: Value
     /// Icon sizes to try, largest first; the last one is used if none fit.
     let sizes: [CGFloat]
     @ViewBuilder let content: (CGFloat) -> Content
@@ -21,6 +25,19 @@ struct ShrinkToFit<Content: View>: View {
             ForEach(sizes, id: \.self) { content($0) }
         }
     }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.value == rhs.value && lhs.sizes == rhs.sizes }
+}
+
+/// What the app row of the strip and the islands shows.
+struct AppRowState: Equatable {
+    let pinned: [DockItem]
+    let others: [DockItem]
+    let windows: [String: Int]
+    let launching: Set<String>
+    let hovered: String?
+    /// The islands' context chip, if shown.
+    var context: DockContext?
 }
 
 /// The "strip" Dock: one long floating bar made of modules instead of a row of equal icons.
@@ -122,7 +139,8 @@ struct StripDockView: View {
     /// notification; the Lamba module, capsules and status stay. Same size, no jump.
     private var apps: some View {
         let isAnnouncing = model.announcement != nil
-        return ShrinkToFit(sizes: [StripMetrics.icon, 28, 22, 16]) { chips(iconSize: $0) }
+        return ShrinkToFit(value: rowState, sizes: [StripMetrics.icon, 28, 22, 16]) { chips(iconSize: $0) }
+        .equatable()
         .opacity(isAnnouncing ? 0 : 1)
         .scaleEffect(isAnnouncing ? 0.96 : 1)
         .allowsHitTesting(!isAnnouncing)
@@ -130,6 +148,10 @@ struct StripDockView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.announcement?.id)
         // Sized last, so the other modules keep their full width.
         .layoutPriority(-1)
+    }
+
+    private var rowState: AppRowState {
+        AppRowState(pinned: dock.pinned, others: dock.others, windows: windowCounts.counts, launching: launching, hovered: hovered)
     }
 
     private func chips(iconSize: CGFloat) -> some View {

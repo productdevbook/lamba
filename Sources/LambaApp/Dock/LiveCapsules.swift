@@ -146,19 +146,9 @@ struct AgentIcon: View {
     private var symbol: some View {
         switch model.agent {
         case .working?:
-            TimelineView(.animation(minimumInterval: 1 / 20)) { context in
-                Image(systemName: "sparkle")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Self.claude)
-                    .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate * 90))
-            }
+            AnimatedSymbol(name: "sparkle", pointSize: 15, color: Self.claude, motion: .spin)
         case .waiting?:
-            TimelineView(.animation(minimumInterval: 1 / 20)) { context in
-                Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Theme.orange)
-                    .opacity(0.55 + 0.45 * abs(sin(context.date.timeIntervalSinceReferenceDate * 3)))
-            }
+            AnimatedSymbol(name: "hand.raised.fill", pointSize: 14, color: Theme.orange, motion: .pulse)
         case .done?:
             Image(systemName: "checkmark")
                 .font(.system(size: 14, weight: .heavy))
@@ -299,11 +289,7 @@ struct StateMark: View {
         Group {
             switch event {
             case .working:
-                TimelineView(.animation(minimumInterval: 1 / 20)) { context in
-                    Image(systemName: "sparkle")
-                        .foregroundStyle(AgentIcon.claude)
-                        .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate * 90))
-                }
+                AnimatedSymbol(name: "sparkle", pointSize: 12, color: AgentIcon.claude, motion: .spin)
             case .waiting:
                 Image(systemName: "hand.raised.fill").foregroundStyle(Theme.orange)
             case .done:
@@ -337,12 +323,7 @@ struct PermissionCapsule: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            TimelineView(.animation(minimumInterval: 1 / 20)) { context in
-                Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.orange)
-                    .opacity(0.55 + 0.45 * abs(sin(context.date.timeIntervalSinceReferenceDate * 3)))
-            }
+            AnimatedSymbol(name: "hand.raised.fill", pointSize: 12, color: Theme.orange, motion: .pulse)
             TwoLines(
                 title: L10n.permissionTitle(L10n.agentActivity(prompt.detail.tool)),
                 subtitle: prompt.detail.target ?? "",
