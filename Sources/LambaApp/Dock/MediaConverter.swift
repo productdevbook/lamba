@@ -29,7 +29,9 @@ extension L10n {
     static let convertShowTile = tr("convert.showTile")
     static let convertNothing = tr("convert.nothing")
     static let convertFooter = tr("convert.footer")
-    static func convertCount(_ images: Int, _ videos: Int) -> String { format("convert.count", images, videos) }
+    static func convertCount(_ images: Int, _ videos: Int) -> String {
+        "\(plural("convert.count.images", images)), \(plural("convert.count.videos", videos))"
+    }
     static let convertCancel = tr("convert.cancel")
     static let convertCancelled = tr("convert.cancelled")
     static let convertScanning = tr("convert.scanning")

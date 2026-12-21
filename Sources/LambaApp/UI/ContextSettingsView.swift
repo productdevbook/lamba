@@ -191,7 +191,8 @@ private struct ContextDetailHeader: View {
                                 .overlay(Circle().strokeBorder(Color.primary, lineWidth: context.color == color ? 2 : 0).padding(-3))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(color.rawValue.capitalized)
+                        .accessibilityLabel(L10n.colorName(color))
+                        .help(L10n.colorName(color))
                         .accessibilityAddTraits(context.color == color ? .isSelected : [])
                     }
                 }

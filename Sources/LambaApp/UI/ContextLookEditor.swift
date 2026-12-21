@@ -78,7 +78,7 @@ struct ContextLookEditor: View {
                 Image(systemName: "nosign").foregroundStyle(.secondary)
             }
             ForEach(BuiltinWallpaper.allCases) { paper in
-                swatch(selected: context.look.wallpaper == paper.reference, label: paper.rawValue.capitalized) {
+                swatch(selected: context.look.wallpaper == paper.reference, label: L10n.wallpaperName(paper)) {
                     context.look.wallpaper = paper.reference
                 } content: {
                     let colors = paper.colors

@@ -6,6 +6,16 @@ final class SettingsRouter: ObservableObject {
     @Published var tab: SettingsView.Tab = .general
 }
 
+extension View {
+    /// Runs `action` when the window whose content is `Root` becomes key. Closed windows are kept and
+    /// shown again, so `onAppear` does not run on reopen.
+    func onWindowBecomesKey<Root: View>(hosting _: Root.Type, perform action: @escaping () -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if (note.object as? NSWindow)?.contentView is NSHostingView<Root> { action() }
+        }
+    }
+}
+
 /// Owns the single Settings window. The app is a menu bar accessory, so it must activate itself.
 final class SettingsWindowController {
     private var window: NSWindow?

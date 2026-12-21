@@ -12,8 +12,8 @@ extension L10n {
     static let shelfClear = tr("shelf.clear")
     static let shelfShowInFinder = tr("shelf.showInFinder")
     static let shelfRemove = tr("shelf.remove")
-    static func shelfTile(_ count: Int) -> String { format("shelf.tile", count) }
-    static func shelfCount(_ count: Int) -> String { format("shelf.count", count) }
+    static func shelfTile(_ count: Int) -> String { plural("shelf.tile", count) }
+    static func shelfCount(_ count: Int) -> String { plural("shelf.count", count) }
 }
 
 /// Files parked on the Dock shelf, kept across launches.

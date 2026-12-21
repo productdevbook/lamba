@@ -143,7 +143,7 @@ private struct FocusCard: View {
         let sessions = model.pomodoroSettings?.sessionsBeforeLongBreak ?? 4
         Text(snapshot.isPaused ? L10n.paused : L10n.phaseName(snapshot.phase))
             .font(.system(size: 13, weight: .semibold))
-        SessionDots(completed: snapshot.completedWorkSessions % sessions, total: sessions, color: Theme.color(for: snapshot.phase))
+        SessionDots(completed: completedDots(snapshot, of: sessions), total: sessions, color: Theme.color(for: snapshot.phase))
         HStack(spacing: 6) {
             if snapshot.isPaused {
                 IconButton(symbol: "play.fill", help: L10n.pomodoroResume, tint: Theme.color(for: snapshot.phase), action: model.resumePomodoro)
@@ -153,6 +153,12 @@ private struct FocusCard: View {
             IconButton(symbol: "forward.end.fill", help: L10n.pomodoroSkip, action: model.skipPomodoro)
             IconButton(symbol: "stop.fill", help: L10n.pomodoroStop, action: model.stopPomodoro)
         }
+    }
+
+    /// The long break follows a full set, so it shows every dot filled rather than none.
+    private func completedDots(_ snapshot: PomodoroSnapshot, of sessions: Int) -> Int {
+        let remainder = snapshot.completedWorkSessions % sessions
+        return snapshot.phase == .longBreak && remainder == 0 ? sessions : remainder
     }
 }
 
@@ -292,36 +298,46 @@ private struct LightRow: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .leading)
-            ForEach(options, id: \.1) { mode, title in
-                Button { model.select(mode) } label: {
-                    LEDView(appearance: LightAppearance(mode: mode), size: 13)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(model.mode == mode ? Color.accentColor.opacity(0.18) : Theme.cardBackground))
-                        .overlay(Circle().stroke(model.mode == mode ? Color.accentColor.opacity(0.8) : .clear, lineWidth: 1))
-                }
-                .buttonStyle(PressableStyle())
-                .help(title)
-            }
-            Menu {
-                ForEach(effects, id: \.1) { mode, title, symbol in
-                    Button { model.select(mode) } label: { Label(title, systemImage: symbol) }
-                }
-            } label: {
-                Image(systemName: isEffect ? "sparkles" : "ellipsis")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(isEffect ? Color.accentColor.opacity(0.18) : Theme.cardBackground))
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            ForEach(options, id: \.1) { mode, title in swatch(mode, title: title) }
+            effectsMenu
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 4)
         .disabled(!model.isSupported)
         .opacity(model.isSupported ? 1 : 0.4)
         .help(model.isSupported ? "" : L10n.unsupportedBody)
+    }
+
+    private func swatch(_ mode: LightMode, title: String) -> some View {
+        Button { model.select(mode) } label: {
+            LEDView(appearance: LightAppearance(mode: mode), size: 13)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(model.mode == mode ? Color.accentColor.opacity(0.18) : Theme.cardBackground))
+                .overlay(Circle().stroke(model.mode == mode ? Color.accentColor.opacity(0.8) : .clear, lineWidth: 1))
+        }
+        .buttonStyle(PressableStyle())
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(model.mode == mode ? .isSelected : [])
+    }
+
+    private var effectsMenu: some View {
+        Menu {
+            ForEach(effects, id: \.1) { mode, title, symbol in
+                Button { model.select(mode) } label: { Label(title, systemImage: symbol) }
+            }
+        } label: {
+            Image(systemName: isEffect ? "sparkles" : "ellipsis")
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(isEffect ? Color.accentColor.opacity(0.18) : Theme.cardBackground))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(L10n.lightEffects)
+        .accessibilityAddTraits(isEffect ? .isSelected : [])
     }
 
     private var isEffect: Bool { effects.contains { $0.0 == model.mode } }

@@ -233,7 +233,7 @@ enum L10n {
     static let statsClearAction = tr("stats.clear.action")
 
     static func days(_ count: Int) -> String { format("range.days", count) }
-    static func streakDays(_ count: Int) -> String { format("streak.days", count) }
+    static func streakDays(_ count: Int) -> String { plural("streak.days", count) }
     static func average(_ duration: String) -> String { format("chart.average", duration) }
     static func vsPrevious(_ delta: String) -> String { format("delta.vsPrevious", delta) }
 
@@ -298,6 +298,11 @@ enum L10n {
         String(format: tr(key), locale: Locale.current, arguments: arguments)
     }
 
+    /// `key` for any count, `key.one` for exactly one.
+    static func plural(_ key: String, _ count: Int) -> String {
+        format(count == 1 ? "\(key).one" : key, count)
+    }
+
     private static var bundle: Bundle { resolved.bundle }
 
     /// The app bundle in release builds. Unbundled debug runs (`swift run`, snapshots) read the
@@ -317,6 +322,16 @@ enum L10n {
         #endif
         return (Bundle.main, "en")
     }()
+}
+
+// Accessors for the strings in scripts/strings.d/fix_ui.py.
+
+extension L10n {
+    static func sessions(_ count: Int) -> String { plural("stats.sessions", count) }
+    static var dockStyleIslandsFooter: String { tr("dock.style.islandsFooter") }
+    static var lightEffects: String { tr("light.effects") }
+    static func colorName(_ color: ContextColor) -> String { tr("color.\(color.rawValue)") }
+    static func wallpaperName(_ wallpaper: BuiltinWallpaper) -> String { tr("wallpaper.\(wallpaper.rawValue)") }
 }
 
 /// Per-app language override (stored in the app's own `AppleLanguages` default, applied at launch).

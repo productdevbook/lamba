@@ -69,7 +69,8 @@ Lamba updates itself: it checks once a day and installs new versions after askin
 Requirements: macOS 13 or later. The status light needs an Apple silicon Mac with a MagSafe 3 port;
 everything else works on any Mac.
 
-To uninstall, choose **Uninstall** in Settings › About, then move Lamba to the Trash.
+To uninstall, choose **Uninstall** in Settings › About, then move Lamba to the Trash. Uninstalling
+also turns **Never sleep** off.
 
 &nbsp;
 
@@ -103,10 +104,10 @@ make build && lamba flash green || lamba flash orange
 
 ## Privacy
 
-Lamba has no account and no analytics. The only network connections it makes are the SSH tunnels
-you set up. Activity statistics live in
-`~/Library/Application Support/Lamba/`. The root helper accepts only a fixed list of LED states and
-a sleep on/off switch, and only from you.
+Lamba has no account and no analytics. The only network connections it makes are the daily update
+check against GitHub (you can turn it off in Settings › About) and the SSH tunnels you set up.
+Activity statistics live in `~/Library/Application Support/Lamba/`. The root helper accepts only a
+fixed list of LED states, fan speed levels and a sleep on/off switch, and only from you.
 
 &nbsp;
 

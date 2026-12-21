@@ -38,6 +38,12 @@
 "clipboard.remove" = "Entfernen";
 "clipboard.show" = "Zwischenablage-Verlauf zeigen";
 "clipboard.title" = "Zwischenablage-Verlauf";
+"color.blue" = "Blau";
+"color.gray" = "Grau";
+"color.green" = "Grün";
+"color.orange" = "Orange";
+"color.pink" = "Pink";
+"color.purple" = "Lila";
 "conn.advanced" = "Manuelle Einrichtung und Befehlszeile";
 "conn.connect" = "Verbinden";
 "conn.connected" = "Verbunden";
@@ -53,7 +59,10 @@
 "convert.cancel" = "Abbrechen";
 "convert.cancelled" = "Abgebrochen";
 "convert.clear" = "Leeren";
-"convert.count" = "%d Bilder, %d Videos";
+"convert.count.images" = "%d Bilder";
+"convert.count.images.one" = "%d Bild";
+"convert.count.videos" = "%d Videos";
+"convert.count.videos.one" = "%d Video";
 "convert.done" = "Fertig";
 "convert.dropHint" = "Bilder, Videos oder einen Ordner hier ablegen, um sie zu verkleinern oder umzuwandeln.";
 "convert.error.animated" = "Animiert oder mehrseitig: nicht konvertiert";
@@ -194,6 +203,7 @@
 "dock.style" = "Stil";
 "dock.style.classic" = "Klassisch";
 "dock.style.islands" = "Inseln";
+"dock.style.islandsFooter" = "Einzelne schwebende Inseln: Uhr und Pomodoro, Claude, Ihre Apps und eine Ablage mit Schnellschaltern.";
 "dock.style.strip" = "Leiste";
 "dock.style.stripFooter" = "Eine lange, schwebende Leiste: Lamba-Status und Pomodoro-Fortschritt, Apps, Uhr und Akku.";
 "dock.tab" = "Dock";
@@ -230,13 +240,13 @@
 "helper.running" = "Läuft";
 "helper.section" = "Hilfsdienst";
 "helper.status" = "Status";
-"hooks.caption" = "Zeigt Claudes Status im Dock und lässt die LED blinken. Installieren fügt dies zu ~/.claude/settings.json hinzu (mit Sicherung).";
+"hooks.caption" = "Zeigt Claudes Status im Dock und lässt die LED blinken. In ~/.claude/settings.json einfügen oder oben mit „Verbinden“ hinzufügen lassen (mit Sicherung).";
 "hooks.install" = "Installieren";
 "hooks.installFailed" = "Claude Code-Einstellungen konnten nicht geändert werden";
 "hooks.installed" = "In Claude Code installiert";
 "hooks.title" = "Claude Code-Benachrichtigungen";
 "install.failed" = "Einrichtung fehlgeschlagen";
-"install.prompt" = "Lamba benötigt eine einmalige Einrichtung, um die Ladeleuchte zu steuern.";
+"install.prompt" = "Lamba muss seinen Hilfsdienst installieren, um Ladeleuchte, Lüfterdrehzahl und Ruhezustand zu steuern.";
 "islands.context" = "Kontext: %@";
 "islands.contextHelp" = "Kontext wechseln";
 "islands.devices" = "Akku und Geräte…";
@@ -263,6 +273,7 @@
 "launchAtLoginFailed" = "Anmeldeobjekt konnte nicht geändert werden";
 "light.alternate" = "Wechseln";
 "light.automatic" = "Auto";
+"light.effects" = "Blinkeffekte";
 "light.fast" = "Schnell";
 "light.green" = "Grün";
 "light.off" = "Aus";
@@ -289,7 +300,7 @@
 "onboarding.later" = "Später";
 "onboarding.light.body" = "Grün, Orange, aus oder blinkend, direkt aus der Menüleiste.";
 "onboarding.light.title" = "Licht steuern";
-"onboarding.password" = "Lamba fragt einmal nach deinem Passwort, um einen kleinen Hilfsdienst zu installieren. Er kann nur die Ladeleuchte ändern.";
+"onboarding.password" = "Lamba fragt einmal nach deinem Passwort, um einen kleinen Hilfsdienst zu installieren. Er kann nur die Ladeleuchte, die Lüfterdrehzahl und den Ruhezustand des Systems ändern.";
 "onboarding.pomodoro.body" = "Das Licht zeigt, wann Arbeit und wann Pause ist.";
 "onboarding.pomodoro.title" = "Fokus mit Pomodoro";
 "onboarding.subtitle" = "Deine Ladeleuchte wird zur Statusleuchte.";
@@ -333,9 +344,11 @@
 "shelf.copied" = "Kopiert";
 "shelf.copyPaths" = "Pfade kopieren";
 "shelf.count" = "%d Dateien";
+"shelf.count.one" = "%d Datei";
 "shelf.remove" = "Von der Ablage entfernen";
 "shelf.showInFinder" = "Im Finder zeigen";
 "shelf.tile" = "Ablage, %d Dateien";
+"shelf.tile.one" = "Ablage, %d Datei";
 "shelf.title" = "Ablage";
 "sleep.disabled" = "Nie schlafen, auch bei geschlossenem Deckel";
 "sleep.failed" = "Konnte nicht geändert werden. Helfer unter „Über“ neu installieren und erneut versuchen.";
@@ -356,7 +369,10 @@
 "stats.clear.detail" = "Das kann nicht rückgängig gemacht werden.";
 "stats.empty" = "Noch keine Fokuszeit. Starte einen Pomodoro, dann erscheint sie hier.";
 "stats.privacy" = "Statistiken werden nur auf diesem Mac gespeichert.";
+"stats.sessions" = "%d Sitzungen";
+"stats.sessions.one" = "%d Sitzung";
 "streak.days" = "%d Tage";
+"streak.days.one" = "%d Tag";
 "system.cpu" = "CPU";
 "system.lastHour" = "Letzte Stunde";
 "system.mem.app" = "App-Speicher";
@@ -411,3 +427,7 @@
 "usage.charger" = "Ladegerät";
 "usage.light" = "Licht";
 "version" = "Version %@";
+"wallpaper.forest" = "Wald";
+"wallpaper.graphite" = "Graphit";
+"wallpaper.navy" = "Marineblau";
+"wallpaper.sand" = "Sand";

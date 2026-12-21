@@ -38,6 +38,12 @@
 "clipboard.remove" = "Remove";
 "clipboard.show" = "Show clipboard history";
 "clipboard.title" = "Clipboard History";
+"color.blue" = "Blue";
+"color.gray" = "Gray";
+"color.green" = "Green";
+"color.orange" = "Orange";
+"color.pink" = "Pink";
+"color.purple" = "Purple";
 "conn.advanced" = "Manual setup and command line";
 "conn.connect" = "Connect";
 "conn.connected" = "Connected";
@@ -53,7 +59,10 @@
 "convert.cancel" = "Cancel";
 "convert.cancelled" = "Cancelled";
 "convert.clear" = "Clear";
-"convert.count" = "%d images, %d videos";
+"convert.count.images" = "%d images";
+"convert.count.images.one" = "%d image";
+"convert.count.videos" = "%d videos";
+"convert.count.videos.one" = "%d video";
 "convert.done" = "Done";
 "convert.dropHint" = "Drop images, videos or a folder here to shrink or convert them.";
 "convert.error.animated" = "Animated or multi-page: not converted";
@@ -194,6 +203,7 @@
 "dock.style" = "Style";
 "dock.style.classic" = "Classic";
 "dock.style.islands" = "Islands";
+"dock.style.islandsFooter" = "Separate floating islands: clock and Pomodoro, Claude, your apps, and a shelf with quick toggles.";
 "dock.style.strip" = "Strip";
 "dock.style.stripFooter" = "A long floating bar: Lamba status and Pomodoro progress, apps, clock and battery.";
 "dock.tab" = "Dock";
@@ -230,13 +240,13 @@
 "helper.running" = "Running";
 "helper.section" = "Helper service";
 "helper.status" = "Status";
-"hooks.caption" = "Shows Claude's status in the Dock and flashes the LED. Install adds these to ~/.claude/settings.json (a backup is kept).";
+"hooks.caption" = "Shows Claude's status in the Dock and flashes the LED. Paste these into ~/.claude/settings.json, or use Connect above to add them for you (a backup is kept).";
 "hooks.install" = "Install";
 "hooks.installFailed" = "Couldn't update Claude Code settings";
 "hooks.installed" = "Installed in Claude Code";
 "hooks.title" = "Claude Code notifications";
 "install.failed" = "Setup could not be completed";
-"install.prompt" = "Lamba needs a one-time setup to control the charging light.";
+"install.prompt" = "Lamba needs to install its helper to control the charging light, the fan speeds and the sleep setting.";
 "islands.context" = "Context: %@";
 "islands.contextHelp" = "Switch context";
 "islands.devices" = "Battery and devices…";
@@ -263,6 +273,7 @@
 "launchAtLoginFailed" = "Could not change login item";
 "light.alternate" = "Alternate";
 "light.automatic" = "Auto";
+"light.effects" = "Blink effects";
 "light.fast" = "Fast";
 "light.green" = "Green";
 "light.off" = "Off";
@@ -289,7 +300,7 @@
 "onboarding.later" = "Later";
 "onboarding.light.body" = "Green, orange, off or blinking, right from the menu bar.";
 "onboarding.light.title" = "Control the light";
-"onboarding.password" = "Lamba asks for your password once to install a small helper. It can only change the charging light.";
+"onboarding.password" = "Lamba asks for your password once to install a small helper. It can only change the charging light, the fan speeds and the system sleep setting.";
 "onboarding.pomodoro.body" = "The light shows when to work and when to rest.";
 "onboarding.pomodoro.title" = "Focus with Pomodoro";
 "onboarding.subtitle" = "Your charging light becomes a status light.";
@@ -333,9 +344,11 @@
 "shelf.copied" = "Copied";
 "shelf.copyPaths" = "Copy paths";
 "shelf.count" = "%d files";
+"shelf.count.one" = "%d file";
 "shelf.remove" = "Remove from shelf";
 "shelf.showInFinder" = "Show in Finder";
 "shelf.tile" = "Shelf, %d files";
+"shelf.tile.one" = "Shelf, %d file";
 "shelf.title" = "Shelf";
 "sleep.disabled" = "Never sleep, even with the lid closed";
 "sleep.failed" = "Couldn't change it. Reinstall the helper in About and try again.";
@@ -356,7 +369,10 @@
 "stats.clear.detail" = "This cannot be undone.";
 "stats.empty" = "No focus time yet. Start a Pomodoro and it shows up here.";
 "stats.privacy" = "Statistics are stored only on this Mac.";
+"stats.sessions" = "%d sessions";
+"stats.sessions.one" = "%d session";
 "streak.days" = "%d days";
+"streak.days.one" = "%d day";
 "system.cpu" = "CPU";
 "system.lastHour" = "Last hour";
 "system.mem.app" = "App memory";
@@ -411,3 +427,7 @@
 "usage.charger" = "Charger";
 "usage.light" = "Light";
 "version" = "Version %@";
+"wallpaper.forest" = "Forest";
+"wallpaper.graphite" = "Graphite";
+"wallpaper.navy" = "Navy";
+"wallpaper.sand" = "Sand";

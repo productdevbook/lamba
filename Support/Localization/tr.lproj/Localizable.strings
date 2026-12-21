@@ -38,6 +38,12 @@
 "clipboard.remove" = "Kaldır";
 "clipboard.show" = "Pano geçmişini göster";
 "clipboard.title" = "Pano Geçmişi";
+"color.blue" = "Mavi";
+"color.gray" = "Gri";
+"color.green" = "Yeşil";
+"color.orange" = "Turuncu";
+"color.pink" = "Pembe";
+"color.purple" = "Mor";
 "conn.advanced" = "Elle kurulum ve komut satırı";
 "conn.connect" = "Bağla";
 "conn.connected" = "Bağlı";
@@ -53,7 +59,10 @@
 "convert.cancel" = "Vazgeç";
 "convert.cancelled" = "İptal edildi";
 "convert.clear" = "Temizle";
-"convert.count" = "%d resim, %d video";
+"convert.count.images" = "%d resim";
+"convert.count.images.one" = "%d resim";
+"convert.count.videos" = "%d video";
+"convert.count.videos.one" = "%d video";
 "convert.done" = "Bitti";
 "convert.dropHint" = "Küçültmek ya da dönüştürmek için resim, video veya klasör bırak.";
 "convert.error.animated" = "Hareketli veya çok sayfalı: dönüştürülmedi";
@@ -194,6 +203,7 @@
 "dock.style" = "Stil";
 "dock.style.classic" = "Klasik";
 "dock.style.islands" = "Adalar";
+"dock.style.islandsFooter" = "Ayrı ayrı yüzen adalar: saat ve Pomodoro, Claude, uygulamalarınız ve hızlı anahtarlı bir raf.";
 "dock.style.strip" = "Şerit";
 "dock.style.stripFooter" = "Uzun, yüzen bir şerit: Lamba durumu ve Pomodoro ilerlemesi, uygulamalar, saat ve pil.";
 "dock.tab" = "Dock";
@@ -230,13 +240,13 @@
 "helper.running" = "Çalışıyor";
 "helper.section" = "Yardımcı servis";
 "helper.status" = "Durum";
-"hooks.caption" = "Claude'un durumunu Dock'ta gösterir ve LED'i yakıp söndürür. Kur, bunları ~/.claude/settings.json'a ekler (yedek alınır).";
+"hooks.caption" = "Claude'un durumunu Dock'ta gösterir ve LED'i yakıp söndürür. Bunları ~/.claude/settings.json'a yapıştırın ya da yukarıdaki Bağla düğmesiyle ekletin (yedek alınır).";
 "hooks.install" = "Kur";
 "hooks.installFailed" = "Claude Code ayarları güncellenemedi";
 "hooks.installed" = "Claude Code'a kuruldu";
 "hooks.title" = "Claude Code bildirimleri";
 "install.failed" = "Kurulum tamamlanamadı";
-"install.prompt" = "Lamba, şarj ışığını kontrol edebilmek için bir kerelik kurulum yapmak istiyor.";
+"install.prompt" = "Lamba; şarj ışığını, fan hızlarını ve uyku ayarını kontrol edebilmek için yardımcı servisini kurmak istiyor.";
 "islands.context" = "Bağlam: %@";
 "islands.contextHelp" = "Bağlamı değiştir";
 "islands.devices" = "Pil ve cihazlar…";
@@ -263,6 +273,7 @@
 "launchAtLoginFailed" = "Girişte başlatma ayarlanamadı";
 "light.alternate" = "Sırayla";
 "light.automatic" = "Otomatik";
+"light.effects" = "Yanıp sönme efektleri";
 "light.fast" = "Hızlı";
 "light.green" = "Yeşil";
 "light.off" = "Kapalı";
@@ -289,7 +300,7 @@
 "onboarding.later" = "Sonra";
 "onboarding.light.body" = "Yeşil, turuncu, kapalı ya da yanıp sönen; menü çubuğundan.";
 "onboarding.light.title" = "Işığı yönetin";
-"onboarding.password" = "Lamba, küçük bir yardımcı servis kurmak için şifrenizi bir kez ister. Bu servis yalnızca şarj ışığını değiştirebilir.";
+"onboarding.password" = "Lamba, küçük bir yardımcı servis kurmak için şifrenizi bir kez ister. Bu servis yalnızca şarj ışığını, fan hızlarını ve sistemin uyku ayarını değiştirebilir.";
 "onboarding.pomodoro.body" = "Işık ne zaman çalışıp ne zaman dinleneceğinizi gösterir.";
 "onboarding.pomodoro.title" = "Pomodoro ile odaklanın";
 "onboarding.subtitle" = "Şarj ışığınız bir durum ışığına dönüşüyor.";
@@ -333,9 +344,11 @@
 "shelf.copied" = "Kopyalandı";
 "shelf.copyPaths" = "Yolları kopyala";
 "shelf.count" = "%d dosya";
+"shelf.count.one" = "%d dosya";
 "shelf.remove" = "Raftan kaldır";
 "shelf.showInFinder" = "Finder'da göster";
 "shelf.tile" = "Raf, %d dosya";
+"shelf.tile.one" = "Raf, %d dosya";
 "shelf.title" = "Raf";
 "sleep.disabled" = "Hiç uyuma, kapak kapalıyken bile";
 "sleep.failed" = "Değiştirilemedi. Hakkında'dan yardımcıyı yeniden kurup tekrar dene.";
@@ -356,7 +369,10 @@
 "stats.clear.detail" = "Bu işlem geri alınamaz.";
 "stats.empty" = "Henüz odak süresi yok. Bir Pomodoro başlatınca burada görünecek.";
 "stats.privacy" = "İstatistikler yalnızca bu Mac'te saklanır.";
+"stats.sessions" = "%d oturum";
+"stats.sessions.one" = "%d oturum";
 "streak.days" = "%d gün";
+"streak.days.one" = "%d gün";
 "system.cpu" = "İşlemci";
 "system.lastHour" = "Son 1 saat";
 "system.mem.app" = "Uygulamalar";
@@ -411,3 +427,7 @@
 "usage.charger" = "Şarj";
 "usage.light" = "Işık";
 "version" = "Sürüm %@";
+"wallpaper.forest" = "Orman";
+"wallpaper.graphite" = "Grafit";
+"wallpaper.navy" = "Lacivert";
+"wallpaper.sand" = "Kum";

@@ -27,6 +27,7 @@ struct StatisticsView: View {
             .padding(20)
         }
         .onAppear(perform: reload)
+        .onWindowBecomesKey(hosting: StatisticsView.self, perform: reload)
         .onChange(of: dayCount) { _ in reload() }
         .onChange(of: model.activityRevision) { _ in reload() }
     }
@@ -229,7 +230,7 @@ private struct Tooltip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(L10n.duration(day.focusSeconds)).font(.system(size: 12, weight: .semibold))
-            Text("\(day.date.formatted(.dateTime.weekday(.wide).day().month().locale(L10n.locale))) · \(day.completedSessions) \(L10n.kpiSessions.lowercased(with: L10n.locale))")
+            Text("\(day.date.formatted(.dateTime.weekday(.wide).day().month().locale(L10n.locale))) · \(L10n.sessions(day.completedSessions))")
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
         }

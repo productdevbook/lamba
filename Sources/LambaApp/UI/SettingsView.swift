@@ -131,7 +131,8 @@ private struct GeneralSettings: View {
     @State private var language = AppLanguage.current
     @State private var sleepDisabled = false
     @State private var sleepError: String?
-    private let launchLanguage = AppLanguage.current
+    /// Static: SwiftUI rebuilds this view, and the running UI keeps the language it launched with.
+    private static let launchLanguage = AppLanguage.current
 
     var body: some View {
         Form {
@@ -142,7 +143,7 @@ private struct GeneralSettings: View {
                     ForEach(AppLanguage.allCases) { Text($0.displayName).tag($0) }
                 }
                 .onChange(of: language) { $0.apply() }
-                if language != launchLanguage {
+                if language != Self.launchLanguage {
                     HStack {
                         Text(L10n.languageRestartHint).font(.system(size: 11)).foregroundStyle(.secondary)
                         Spacer()
@@ -225,7 +226,8 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { SystemSleep.read { sleepDisabled = $0 } }
+        .onAppear(perform: readSleep)
+        .onWindowBecomesKey(hosting: SettingsView.self, perform: readSleep)
         .onChange(of: waveform) { _ in preview() }
         .onChange(of: pulses) { _ in preview() }
     }
@@ -242,6 +244,10 @@ private struct GeneralSettings: View {
         } catch {
             sleepError = L10n.sleepFailed
         }
+        readSleep()
+    }
+
+    private func readSleep() {
         SystemSleep.read { sleepDisabled = $0 }
     }
 
@@ -300,7 +306,7 @@ private struct DockSettings: View {
                     Toggle(L10n.clipboardShow, isOn: $showClipboard)
                     Toggle(L10n.convertShowTile, isOn: $showConvert)
                     Toggle(L10n.systemShow, isOn: $showSystem)
-                    Text(L10n.dockStyleStripFooter).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(style == .islands ? L10n.dockStyleIslandsFooter : L10n.dockStyleStripFooter).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             } header: {
                 Text(L10n.dockAppearance)

@@ -20,6 +20,5 @@ STRINGS = {
     "convert.done": ("Done", "Bitti", "Fertig"),
     "convert.clear": ("Clear", "Temizle", "Leeren"),
     "convert.showTile": ("Show the convert tile (drop images and videos on it)", "Dönüştür kutucuğunu göster (resim ve videoları üstüne bırak)", "Umwandeln-Feld zeigen (Bilder und Videos darauf ablegen)"),
-    "convert.count": ("%d images, %d videos", "%d resim, %d video", "%d Bilder, %d Videos"),
     "convert.footer": ("Saved to Downloads; folders keep their layout. Originals stay untouched.", "İndirilenler'e kaydedilir, klasörler yapısını korur. Orijinallere dokunulmaz.", "In „Downloads“ gesichert, Ordner behalten ihre Struktur. Originale bleiben unverändert."),
 }
