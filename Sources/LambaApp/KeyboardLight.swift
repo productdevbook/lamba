@@ -31,7 +31,18 @@ final class KeyboardLight {
     private var moodTimer: Timer?
     private var moodStarted = Date()
     /// The user's brightness and auto-brightness while Lamba drives the light; put back after.
-    private var base: (level: Float, auto: Bool?)?
+    /// Also saved to disk, so a crash can't make Lamba's dimmed state the user's own.
+    private var base: (level: Float, auto: Bool?)? {
+        didSet {
+            let saved = base.map { base -> [String: Any] in
+                var saved: [String: Any] = ["level": base.level]
+                saved["auto"] = base.auto
+                return saved
+            }
+            UserDefaults.standard.set(saved, forKey: Self.baseKey)
+        }
+    }
+    private static let baseKey = "keyboardLightBase"
 
     private init() {
         _ = dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY)
@@ -48,6 +59,18 @@ final class KeyboardLight {
             id = first.uint64Value
         }
         keyboardID = id
+        if let saved = UserDefaults.standard.dictionary(forKey: Self.baseKey), let level = saved["level"] as? NSNumber {
+            base = (level.floatValue, saved["auto"] as? Bool)
+        }
+    }
+
+    /// Ends every effect and gives the light back now (at quit, or at launch after a crash).
+    func restore() {
+        flashTimer?.invalidate()
+        flashTimer = nil
+        flashSteps = []
+        mood = .normal
+        release()
     }
 
     var isAvailable: Bool { brightness() != nil }

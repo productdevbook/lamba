@@ -63,6 +63,18 @@ final class LightController {
         render()
     }
 
+    /// Nothing may ever write the LED, so a helper that isn't there is reported at launch.
+    func reportHelperMissing() {
+        lastError = L10n.helperNotRunning
+        onChange?()
+    }
+
+    /// Clears the old error and applies the current mode now that the helper runs.
+    func helperInstalled() {
+        lastError = nil
+        if HardwareSupport.hasMagSafeLED { set(mode) } else { onChange?() }
+    }
+
     func restoreSystemControl() {
         player?.stop()
         overlay = nil

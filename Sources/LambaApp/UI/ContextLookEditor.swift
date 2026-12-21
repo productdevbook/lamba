@@ -158,7 +158,6 @@ private struct AppListEditor: View {
 struct ShortcutPicker: View {
     @Binding var selection: String
     @State private var names: [String] = []
-    @State private var loaded = false
 
     var body: some View {
         Picker(L10n.ctxShortcut, selection: $selection) {
@@ -168,10 +167,15 @@ struct ShortcutPicker: View {
         }
         .labelsHidden()
         .fixedSize()
-        .task {
-            guard !loaded else { return }
-            names = await Task.detached { ShortcutsRunner.list() }.value
-            loaded = true
+        .task { await load() }
+        // The window is kept around: reload when the user comes back from the Shortcuts app.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            Task { await load() }
         }
+    }
+
+    private func load() async {
+        ShortcutsRunner.invalidateCache()
+        names = await Task.detached { ShortcutsRunner.list() }.value
     }
 }

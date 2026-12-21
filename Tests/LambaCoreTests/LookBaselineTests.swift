@@ -12,6 +12,14 @@ final class LookBaselineTests: XCTestCase {
         XCTAssertEqual(baseline.darkMode, false)
     }
 
+    func testCaptureKeepsAutoAppearance() throws {
+        var baseline = LookBaseline()
+        baseline.captureAppearance(isDark: false, switchesAutomatically: true)
+        baseline.captureAppearance(isDark: true, switchesAutomatically: false)
+        let saved = try JSONDecoder().decode(LookBaseline.self, from: JSONEncoder().encode(baseline))
+        XCTAssertEqual(saved.switchesAutomatically, true)
+    }
+
     func testAppearancePlan() {
         XCTAssertEqual(LookPlanner.appearance(nil, baseline: LookBaseline()), .leave)
         XCTAssertEqual(LookPlanner.appearance(.dark, baseline: LookBaseline()), .set(true))

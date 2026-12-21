@@ -8,6 +8,8 @@ public struct LookBaseline: Codable, Equatable, Sendable {
     public var wallpapers: [String: String] = [:]
     /// Whether the Mac was in dark mode before Lamba first changed the appearance.
     public var darkMode: Bool?
+    /// Whether the appearance was set to "Auto" then.
+    public var switchesAutomatically: Bool?
 
     public init(wallpapers: [String: String] = [:], darkMode: Bool? = nil) {
         self.wallpapers = wallpapers
@@ -22,8 +24,10 @@ public struct LookBaseline: Codable, Equatable, Sendable {
         wallpapers[displayKey] = current
     }
 
-    public mutating func captureAppearance(isDark: Bool) {
-        if darkMode == nil { darkMode = isDark }
+    public mutating func captureAppearance(isDark: Bool, switchesAutomatically: Bool? = nil) {
+        guard darkMode == nil else { return }
+        darkMode = isDark
+        self.switchesAutomatically = switchesAutomatically
     }
 }
 

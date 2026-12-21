@@ -21,6 +21,23 @@ enum SystemAppearance {
         guard dark != isDark else { return }
         _ = runAppleScript("tell application \"System Events\" to tell appearance preferences to set dark mode to \(dark)")
     }
+
+    /// Appearance "Auto" (light by day, dark at night). No public API: SkyLight, looked up at
+    /// runtime. `nil` or nothing happens if a later macOS drops it.
+    static var switchesAutomatically: Bool? {
+        typealias Get = @convention(c) () -> Bool
+        return skyLight("SLSGetAppearanceThemeSwitchesAutomatically").map { unsafeBitCast($0, to: Get.self)() }
+    }
+
+    static func setSwitchesAutomatically(_ automatic: Bool) {
+        typealias Set = @convention(c) (Bool) -> Void
+        guard let symbol = skyLight("SLSSetAppearanceThemeSwitchesAutomatically") else { return }
+        unsafeBitCast(symbol, to: Set.self)(automatic)
+    }
+
+    private static func skyLight(_ name: String) -> UnsafeMutableRawPointer? {
+        dlsym(dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY), name)
+    }
 }
 
 /// Runs the user's Shortcuts (e.g. one that turns a Focus mode on).
@@ -96,10 +113,13 @@ enum Microphone {
     private static let savedKey = "microphoneVolumeBeforeMute"
 
     private static var inputVolume: Int? {
-        runAppleScript("input volume of (get volume settings)").map { Int($0.int32Value) }
+        // Devices without a volume control answer "missing value", which reads as 0.
+        guard let value = runAppleScript("input volume of (get volume settings)"), value.descriptorType != typeType else { return nil }
+        return Int(value.int32Value)
     }
 
-    static var isMuted: Bool { inputVolume == 0 }
+    /// `nil` when the input has no volume to mute.
+    static var isMuted: Bool? { inputVolume.map { $0 == 0 } }
 
     static func setMuted(_ muted: Bool) {
         if muted {

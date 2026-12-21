@@ -12,6 +12,8 @@ final class PomodoroController {
     /// False once the user picks a light by hand during a session: the timer keeps running but
     /// leaves the LED alone (phase-change flashes still play on top) until the next start.
     private(set) var drivesLight = true
+    /// When the timer was last paused: the time focused until then ends there, not when reported.
+    private var pausedAt: Date?
 
     var onChange: (() -> Void)?
     /// Called when a work phase ends: (start, end, completed). Skipped or stopped phases are partial.
@@ -21,6 +23,10 @@ final class PomodoroController {
 
     init(light: LightController) {
         self.light = light
+        // The deadline is wall-clock time: pause, so time asleep doesn't count as focus.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pause()
+        }
     }
 
     var isRunning: Bool { timer != nil }
@@ -28,7 +34,8 @@ final class PomodoroController {
     var settings: PomodoroSettings? { timer?.settings }
 
     func start(settings: PomodoroSettings = PomodoroSettings()) {
-        if timer == nil { modeBeforeStart = light.mode }
+        if let timer { reportFocus(of: timer, completed: false) }
+        if timer == nil || !drivesLight { modeBeforeStart = light.mode }
         drivesLight = true
         timer = PomodoroTimer(settings: settings, startingAt: Date())
         startTicker()
@@ -36,6 +43,7 @@ final class PomodoroController {
     }
 
     func pause() {
+        if timer?.isPaused == false { pausedAt = Date() }
         timer?.pause(at: Date())
         updateLight()
         onChange?()
@@ -93,7 +101,8 @@ final class PomodoroController {
         guard timer.phase == .work else { return }
         let now = Date()
         let focused = completed ? timer.settings.duration(of: .work) : timer.settings.duration(of: .work) - timer.remaining(at: now)
-        onFocusEnded?(now.addingTimeInterval(-focused), now, completed)
+        let end = timer.isPaused ? pausedAt ?? now : now
+        onFocusEnded?(end.addingTimeInterval(-focused), end, completed)
     }
 
     private func announce(_ phase: PomodoroPhase) {

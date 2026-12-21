@@ -81,9 +81,6 @@ final class NowPlayingMonitor: ObservableObject {
     private func send(_ command: String) {
         guard let player = track?.player else { return }
         let source = "tell application id \"\(player.rawValue)\" to \(command)"
-        DispatchQueue.global(qos: .userInitiated).async {
-            var error: NSDictionary?
-            NSAppleScript(source: source)?.executeAndReturnError(&error)
-        }
+        DispatchQueue.global(qos: .userInitiated).async { OSAScript.run(source) }
     }
 }

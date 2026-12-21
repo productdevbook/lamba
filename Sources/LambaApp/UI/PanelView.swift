@@ -336,7 +336,9 @@ private struct TogglesRow: View {
             tile("cup.and.saucer.fill", L10n.togglesKeepAwake, on: toggles.keepAwake, tint: Theme.orange, action: toggles.toggleKeepAwake)
             tile("moon.zzz.fill", L10n.togglesNoSleep, on: toggles.sleepDisabled, tint: .blue, action: toggles.toggleSleepDisabled)
             tile("circle.lefthalf.filled", L10n.togglesDarkMode, on: toggles.darkMode, tint: .purple, action: toggles.toggleDarkMode)
-            tile(toggles.micMuted ? "mic.slash.fill" : "mic.fill", L10n.togglesMic, on: toggles.micMuted, tint: .red, action: toggles.toggleMic)
+            tile(toggles.micMuted == true ? "mic.slash.fill" : "mic.fill", L10n.togglesMic, on: toggles.micMuted == true, tint: .red, action: toggles.toggleMic)
+                .disabled(toggles.micMuted == nil)
+                .opacity(toggles.micMuted == nil ? 0.4 : 1)
         }
     }
 

@@ -78,21 +78,21 @@ enum ClaudeConnections {
     /// Adds Lamba to `mcpServers` in Claude Desktop's config, keeping a backup. Takes effect after
     /// Claude Desktop restarts.
     static func connectDesktop() throws {
-        var config: [String: Any] = [:]
-        if let data = try? Data(contentsOf: desktopConfig) {
-            guard let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            config = parsed
-            try data.write(to: desktopConfig.appendingPathExtension("lamba-backup"))
-        } else {
-            try FileManager.default.createDirectory(at: desktopDirectory, withIntermediateDirectories: true)
-        }
+        var config = try JSONConfig.read(desktopConfig) ?? [:]
         var servers = config["mcpServers"] as? [String: Any] ?? [:]
         servers["lamba"] = ["command": Integrations.cliPath, "args": ["mcp"]]
         config["mcpServers"] = servers
-        let data = try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        try data.write(to: desktopConfig, options: .atomic)
+        try JSONConfig.write(config, to: desktopConfig)
+    }
+
+    /// Removes the `lamba` server, if it is the one Lamba added.
+    static func disconnectDesktop() throws {
+        guard var config = try JSONConfig.read(desktopConfig),
+              var servers = config["mcpServers"] as? [String: Any],
+              (servers["lamba"] as? [String: Any])?["command"] as? String == Integrations.cliPath else { return }
+        servers["lamba"] = nil
+        config["mcpServers"] = servers
+        try JSONConfig.write(config, to: desktopConfig)
     }
 
     struct ConnectionError: LocalizedError {

@@ -43,6 +43,7 @@
 "conn.connected" = "Verbunden";
 "conn.desktop.caption" = "Wirkt nach einem Neustart von Claude Desktop.";
 "conn.desktop.title" = "Claude Desktop darf Lamba steuern";
+"conn.disconnect" = "Trennen";
 "conn.hooks.caption" = "Zeigt, was Claude tut, fragt nach Erlaubnis und meldet, wenn es fertig ist.";
 "conn.hooks.title" = "Claude-Code-Sitzungen im Dock";
 "conn.mcp.caption" = "Claude kann das Licht setzen, blinken lassen und einen Pomodoro starten.";
@@ -205,6 +206,8 @@
 "haptics.waveform.name" = "Typ %d";
 "haptics.waveform.recommended" = "Typ %d (empfohlen)";
 "helper.notRunning" = "Hilfsdienst läuft nicht";
+"helper.offer.body" = "Für „Nie schlafen“, die Lüftersteuerung und den Befehl lamba (den Claude nutzt) ist er nötig. macOS fragt einmal nach deinem Passwort.";
+"helper.offer.title" = "Lambas Hilfsdienst installieren?";
 "helper.running" = "Läuft";
 "helper.section" = "Hilfsdienst";
 "helper.status" = "Status";
@@ -368,6 +371,7 @@
 "toggles.dnd.noShortcut" = "Kurzbefehle in den Einstellungen wählen";
 "toggles.keepAwake" = "Wachhalten";
 "toggles.mic" = "Mikrofon";
+"toggles.mic.unavailable" = "Nicht verfügbar";
 "toggles.muted" = "Stumm";
 "toggles.noSleep" = "Nie schlafen";
 "toggles.noSleep.on" = "Auch zugeklappt";

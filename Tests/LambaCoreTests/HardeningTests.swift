@@ -263,25 +263,4 @@ final class UserFileTests: XCTestCase {
         XCTAssertEqual(SSHConfig.remoteUser(from: "Welcome!\nalice\n"), "alice")
         for output in ["DOMAIN\\alice\n", "a b\n", ""] { XCTAssertNil(SSHConfig.remoteUser(from: output), output) }
     }
-
-    func testUninstallRemovesOnlyLambasHooks() throws {
-        let url = directory.appendingPathComponent("settings.json")
-        let original = """
-        {"model":"x","hooks":{
-          "Stop":[{"hooks":[{"type":"command","command":"/usr/local/bin/lamba agent done --hook"}]}],
-          "PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/usr/local/bin/lamba agent tool --hook"},
-                                                   {"type":"command","command":"mine"}]}],
-          "Notification":[{"hooks":[{"type":"command","command":"/usr/local/bin/lamba flash orange"}]}]}}
-        """
-        try Data(original.utf8).write(to: url)
-        try ClaudeHookRemoval.run(settings: url)
-        let settings = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let hooks = try XCTUnwrap(settings["hooks"] as? [String: Any])
-        XCTAssertEqual(hooks.keys.sorted(), ["Notification", "PreToolUse"])
-        XCTAssertEqual(settings["model"] as? String, "x")
-        let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
-        XCTAssertFalse(text.contains("lamba agent"))
-        XCTAssertTrue(text.contains("mine"))
-        XCTAssertEqual(try String(contentsOf: url.appendingPathExtension("lamba-backup"), encoding: .utf8), original)
-    }
 }

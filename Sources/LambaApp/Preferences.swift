@@ -10,6 +10,7 @@ enum Preferences {
         static let sessionsBeforeLongBreak = "sessionsBeforeLongBreak"
         static let defaultPresetID = "defaultPresetID"
         static let onboardingCompleted = "onboardingCompleted"
+        static let helperOffered = "helperOffered"
         static let haptics = "haptics"
         static let hapticWaveform = "hapticWaveform"
         static let hapticIntensity = "hapticIntensity"
@@ -118,6 +119,12 @@ enum Preferences {
     static var onboardingCompleted: Bool {
         get { store.bool(forKey: Key.onboardingCompleted) }
         set { store.set(newValue, forKey: Key.onboardingCompleted) }
+    }
+
+    /// Whether a Mac without a MagSafe LED was already asked to install the helper.
+    static var helperOffered: Bool {
+        get { store.bool(forKey: Key.helperOffered) }
+        set { store.set(newValue, forKey: Key.helperOffered) }
     }
 
     static var defaultPreset: PomodoroPreset {

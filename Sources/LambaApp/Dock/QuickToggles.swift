@@ -20,7 +20,8 @@ final class QuickToggles: ObservableObject {
     @Published var keepAwake = false
     @Published var sleepDisabled = false
     @Published var darkMode = false
-    @Published var micMuted = false
+    /// `nil`: the input device has no volume control.
+    @Published var micMuted: Bool?
 
     init() {
         refresh()
@@ -53,8 +54,9 @@ final class QuickToggles: ObservableObject {
     }
 
     func toggleMic() {
-        micMuted.toggle()
-        Microphone.setMuted(micMuted)
+        guard let muted = micMuted else { return }
+        micMuted = !muted
+        Microphone.setMuted(!muted)
     }
 }
 
@@ -93,10 +95,16 @@ private struct TogglesPopover: View {
                  on: toggles.sleepDisabled, tint: .blue, action: toggles.toggleSleepDisabled)
             tile("circle.lefthalf.filled", L10n.togglesDarkMode, toggles.darkMode ? L10n.togglesOn : L10n.togglesOff,
                  on: toggles.darkMode, tint: .purple, action: toggles.toggleDarkMode)
-            tile(toggles.micMuted ? "mic.slash.fill" : "mic.fill", L10n.togglesMic, toggles.micMuted ? L10n.togglesMuted : L10n.togglesOn,
-                 on: toggles.micMuted, tint: .red, action: toggles.toggleMic)
+            micTile
         }
         .padding(10)
+    }
+
+    private var micTile: some View {
+        let muted = toggles.micMuted == true
+        let state = toggles.micMuted == nil ? L10n.togglesMicUnavailable : muted ? L10n.togglesMuted : L10n.togglesOn
+        return tile(muted ? "mic.slash.fill" : "mic.fill", L10n.togglesMic, state, on: muted, tint: .red, action: toggles.toggleMic)
+            .disabled(toggles.micMuted == nil)
     }
 
     private func tile(_ symbol: String, _ title: String, _ state: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {

@@ -37,11 +37,12 @@ final class CapsLockLight {
 
     private func advance() {
         // A key pressed during the blink: stop right away and put Caps Lock back.
-        guard !steps.isEmpty, secondsSinceTyping() > 0.3 else { return finish() }
+        guard !steps.isEmpty, secondsSinceTyping() > 0.3 else { return restore() }
         set(steps.removeFirst())
     }
 
-    private func finish() {
+    /// Stops blinking and puts Caps Lock back the way it was.
+    func restore() {
         timer?.invalidate()
         timer = nil
         if let original { set(original) }

@@ -80,11 +80,20 @@ final class AppModel: ObservableObject {
         refresh()
         contexts.flash = { [weak self] color, times in self?.flash(color, times: times) }
         activity.onRecord = { [weak self] in self?.activityRevision += 1 }
+        // Settings toggles must act on a running keyboard effect. Later, and without publishing:
+        // the notification can arrive in the middle of a view update.
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                KeyboardLight.shared.mood = self.keyboardMood
+            }
+        }
     }
 
     func refresh() {
         mode = light.mode
-        error = light.lastError
+        // Without a MagSafe LED, only a missing helper matters.
+        error = isSupported || light.lastError == L10n.helperNotRunning ? light.lastError : nil
         visibleLight = light.current.resolved(for: power.state)
         chargeState = power.state
         agent = agents.summary
@@ -166,7 +175,7 @@ final class AppModel: ObservableObject {
     func reinstallHelper() {
         do {
             try installer.install()
-            light.set(light.mode) // re-apply now that the helper is back
+            light.helperInstalled()
         } catch HelperInstaller.Failure.cancelled {
         } catch {
             Alerts.show(L10n.installFailed, detail: "\(error)")
@@ -217,11 +226,18 @@ final class AppModel: ObservableObject {
         light.restoreSystemControl()
         do {
             try installer.uninstall()
-            try? ClaudeHookRemoval.run()
+            removeClaudeConnections()
             NSApp.terminate(nil)
         } catch HelperInstaller.Failure.cancelled {
         } catch {
             Alerts.show(L10n.uninstallFailed, detail: "\(error)")
+        }
+    }
+
+    /// Hooks and MCP entries would keep calling the removed `lamba` command.
+    private func removeClaudeConnections() {
+        for remove in [{ try ClaudeHooks.uninstall() }, { try ClaudeConnections.disconnectDesktop() }] {
+            do { try remove() } catch { Alerts.show(L10n.uninstallFailed, detail: error.localizedDescription) }
         }
     }
 }

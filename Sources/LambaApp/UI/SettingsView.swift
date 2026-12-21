@@ -330,7 +330,8 @@ private struct IntegrationSettings: View {
                 ConnectionRow(
                     title: L10n.connHooksTitle, caption: L10n.connHooksCaption, symbol: "bell.badge",
                     isConnected: { ClaudeHooks.isInstalled },
-                    connect: { done in done(Result { try ClaudeHooks.install() }) }
+                    connect: { done in done(Result { try ClaudeHooks.install() }) },
+                    disconnect: { try ClaudeHooks.uninstall() }
                 )
                 ConnectionRow(
                     title: L10n.connMCPTitle, caption: L10n.connMCPCaption, symbol: "terminal",
@@ -341,7 +342,8 @@ private struct IntegrationSettings: View {
                     ConnectionRow(
                         title: L10n.connDesktopTitle, caption: L10n.connDesktopCaption, symbol: "macwindow",
                         isConnected: { ClaudeConnections.isDesktopConnected },
-                        connect: { done in done(Result { try ClaudeConnections.connectDesktop() }) }
+                        connect: { done in done(Result { try ClaudeConnections.connectDesktop() }) },
+                        disconnect: { try ClaudeConnections.disconnectDesktop() }
                     )
                 }
             } header: {
@@ -371,6 +373,7 @@ private struct ConnectionRow: View {
     let symbol: String
     let isConnected: () -> Bool
     let connect: (@escaping (Result<Void, Error>) -> Void) -> Void
+    var disconnect: (() throws -> Void)?
 
     @State private var connected = false
     @State private var working = false
@@ -395,6 +398,7 @@ private struct ConnectionRow: View {
                 Label(L10n.connConnected, systemImage: "checkmark.circle.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.green)
+                if disconnect != nil { Button(L10n.connDisconnect, action: remove).controlSize(.small) }
             } else if working {
                 ProgressView().controlSize(.small)
             } else {
@@ -402,6 +406,16 @@ private struct ConnectionRow: View {
             }
         }
         .onAppear { connected = isConnected() }
+    }
+
+    private func remove() {
+        do {
+            try disconnect?()
+            error = nil
+        } catch let failure {
+            error = failure.localizedDescription
+        }
+        connected = isConnected()
     }
 
     private func run() {

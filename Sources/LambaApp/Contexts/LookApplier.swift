@@ -9,9 +9,12 @@ final class LookApplier {
 
     private let defaults: UserDefaults
     var flash: (LightState, Int) -> Void = { _, _ in }
+    /// The displays connected at the last look, to spot new ones.
+    private var knownDisplays: Set<String> = []
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        knownDisplays = connectedDisplays
     }
 
     private(set) var baseline: LookBaseline {
@@ -24,7 +27,8 @@ final class LookApplier {
     }
 
     func apply(_ look: ContextLook) {
-        applyWallpaper(look.wallpaper)
+        knownDisplays = connectedDisplays
+        applyWallpaper(look.wallpaper, on: knownDisplays)
         applyAppearance(look.appearance)
         if let color = look.flashColor, color != .system { flash(color, 2) }
         if let shortcut = look.shortcut, !shortcut.isEmpty { ShortcutsRunner.run(shortcut) }
@@ -39,11 +43,23 @@ final class LookApplier {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue
     }
 
-    private func applyWallpaper(_ reference: String?) {
+    private var connectedDisplays: Set<String> {
+        Set(NSScreen.screens.compactMap(key))
+    }
+
+    /// Gives displays connected since then the wallpaper only; nothing else runs again.
+    func applyToNewDisplays(_ look: ContextLook) {
+        let connected = connectedDisplays
+        let new = connected.subtracting(knownDisplays)
+        knownDisplays = connected
+        if !new.isEmpty { applyWallpaper(look.wallpaper, on: new) }
+    }
+
+    private func applyWallpaper(_ reference: String?, on displays: Set<String>) {
         var baseline = self.baseline
         let before = baseline
         for screen in NSScreen.screens {
-            guard let displayKey = key(for: screen) else { continue }
+            guard let displayKey = key(for: screen), displays.contains(displayKey) else { continue }
             switch LookPlanner.wallpaper(reference, displayKey: displayKey, baseline: baseline) {
             case .leave:
                 break
@@ -75,11 +91,14 @@ final class LookApplier {
         case .leave:
             return
         case let .set(dark):
-            baseline.captureAppearance(isDark: SystemAppearance.isDark)
+            baseline.captureAppearance(isDark: SystemAppearance.isDark, switchesAutomatically: SystemAppearance.switchesAutomatically)
             SystemAppearance.setDark(dark)
         case let .restore(dark):
             SystemAppearance.setDark(dark)
+            // Setting the mode turned "Auto" off; turn it back on if the user had it.
+            if baseline.switchesAutomatically == true { SystemAppearance.setSwitchesAutomatically(true) }
             baseline.darkMode = nil
+            baseline.switchesAutomatically = nil
         }
         self.baseline = baseline
     }

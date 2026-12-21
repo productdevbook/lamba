@@ -43,6 +43,7 @@
 "conn.connected" = "Bağlı";
 "conn.desktop.caption" = "Claude Desktop yeniden açılınca etkin olur.";
 "conn.desktop.title" = "Claude Desktop Lamba'yı kontrol etsin";
+"conn.disconnect" = "Bağlantıyı kes";
 "conn.hooks.caption" = "Claude'un ne yaptığını gösterir, izin ister ve bitince haber verir.";
 "conn.hooks.title" = "Claude Code oturumları Dock'ta";
 "conn.mcp.caption" = "Claude ışığı ayarlayabilir, yakıp söndürebilir ve Pomodoro başlatabilir.";
@@ -205,6 +206,8 @@
 "haptics.waveform.name" = "Tip %d";
 "haptics.waveform.recommended" = "Tip %d (önerilen)";
 "helper.notRunning" = "Yardımcı servis çalışmıyor";
+"helper.offer.body" = "\"Hiç uyuma\", fan denetimi ve lamba komutu (Claude kullanır) için gerekli. macOS şifreni bir kez ister.";
+"helper.offer.title" = "Lamba'nın yardımcı servisi kurulsun mu?";
 "helper.running" = "Çalışıyor";
 "helper.section" = "Yardımcı servis";
 "helper.status" = "Durum";
@@ -368,6 +371,7 @@
 "toggles.dnd.noShortcut" = "Ayarlar'dan kısayol seç";
 "toggles.keepAwake" = "Uyanık tut";
 "toggles.mic" = "Mikrofon";
+"toggles.mic.unavailable" = "Kullanılamıyor";
 "toggles.muted" = "Sessiz";
 "toggles.noSleep" = "Hiç uyuma";
 "toggles.noSleep.on" = "Kapak kapalıyken de";

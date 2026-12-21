@@ -1,6 +1,22 @@
 import AppKit
 import LambaCore
 
+/// Runs AppleScript in `osascript`, for use off the main thread: `NSAppleScript` is main-thread only.
+enum OSAScript {
+    /// Blocks until the script ends. Returns whether it succeeded.
+    @discardableResult
+    static func run(_ source: String) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", source]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+}
+
 /// Brings forward the app an agent runs in and, for Terminal and iTerm2, selects the exact
 /// tab by its tty. Other apps (Warp, Ghostty, editors) can't be scripted that way and are
 /// just activated. Uses Apple Events, which macOS asks about once per app.
@@ -10,9 +26,7 @@ enum TerminalFocus {
         guard let app = NSRunningApplication(processIdentifier: host.pid) else { return false }
         if let tty = host.tty, let script = script(for: app.bundleIdentifier, tty: tty) {
             DispatchQueue.global(qos: .userInitiated).async {
-                var error: NSDictionary?
-                NSAppleScript(source: script)?.executeAndReturnError(&error)
-                if error != nil { DispatchQueue.main.async { app.activate() } }
+                if !OSAScript.run(script) { DispatchQueue.main.async { app.activate() } }
             }
             return true
         }

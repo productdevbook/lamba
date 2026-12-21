@@ -43,6 +43,7 @@
 "conn.connected" = "Connected";
 "conn.desktop.caption" = "Takes effect after Claude Desktop restarts.";
 "conn.desktop.title" = "Let Claude Desktop control Lamba";
+"conn.disconnect" = "Disconnect";
 "conn.hooks.caption" = "Shows what Claude is doing, asks for permissions and says when it's done.";
 "conn.hooks.title" = "Claude Code sessions in the Dock";
 "conn.mcp.caption" = "Claude can set the light, flash it and start a Pomodoro.";
@@ -205,6 +206,8 @@
 "haptics.waveform.name" = "Type %d";
 "haptics.waveform.recommended" = "Type %d (recommended)";
 "helper.notRunning" = "Helper is not running";
+"helper.offer.body" = "\"Never sleep\", fan control and the lamba command (used by Claude) need it. macOS asks for your password once.";
+"helper.offer.title" = "Install Lamba's helper?";
 "helper.running" = "Running";
 "helper.section" = "Helper service";
 "helper.status" = "Status";
@@ -368,6 +371,7 @@
 "toggles.dnd.noShortcut" = "Choose shortcuts in Settings";
 "toggles.keepAwake" = "Keep awake";
 "toggles.mic" = "Microphone";
+"toggles.mic.unavailable" = "Unavailable";
 "toggles.muted" = "Muted";
 "toggles.noSleep" = "Never sleep";
 "toggles.noSleep.on" = "Even with the lid closed";

@@ -24,10 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = Updater.shared // starts Sparkle's scheduled checks (release builds only)
 
         if (try? AppClient().send(.status)) != nil {
-            // Another Lamba instance already owns the socket.
-            NSApp.terminate(nil)
-            return
+            // Another Lamba instance already owns the socket. `exit`, not `terminate`: the shutdown
+            // steps below would hand the LED back to macOS behind that instance's back.
+            exit(0)
         }
+        KeyboardLight.shared.restore() // left dimmed, without auto-brightness, by a crash
 
         let model = AppModel(light: light, pomodoro: pomodoro, router: router, installer: installer, power: power, activity: activity, agents: agents)
         let statusItem = StatusItemController(model: model)
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activity.chargeStateChanged(power.state)
 
         ensureHelper()
+        if !installer.isHelperCurrent { light.reportHelperMissing() }
         startServer()
         router.tunnels = tunnels
         model.tunnels = tunnels
@@ -79,23 +81,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dock?.tearDown()
         tunnels.stop()
         model?.contexts.stop()
-        KeyboardLight.shared.mood = .normal // gives the keyboard light back to the user
         Thermals.shared.releaseFans()
+        // Last, so nothing above takes them over again.
+        KeyboardLight.shared.restore()
+        CapsLockLight.shared.restore()
     }
 
     /// First run explains the password prompt before it appears; later runs (e.g. after an update
-    /// or moving the app) reinstall directly. Macs without a MagSafe LED never install the helper.
+    /// or moving the app) reinstall directly.
     private func ensureHelper() {
-        guard HardwareSupport.hasMagSafeLED else {
-            if !Preferences.onboardingCompleted {
-                onboarding.show(step: .unsupported, install: { false }, finish: { Preferences.onboardingCompleted = true })
-            }
-            return
-        }
         guard installer.needsInstall else {
             Preferences.onboardingCompleted = true
+            // The SMC keeps the last forced value, e.g. after a crash: show what the app says.
+            if HardwareSupport.hasMagSafeLED { light.set(light.mode) }
             return
         }
+        guard HardwareSupport.hasMagSafeLED else { return ensureHelperWithoutLED() }
         if Preferences.onboardingCompleted {
             _ = installHelper()
         } else {
@@ -103,10 +104,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Without a MagSafe LED the helper (never sleep, fans) and the `lamba` command (Claude hooks,
+    /// MCP) are still needed. A first install is offered once; updates reinstall like elsewhere.
+    private func ensureHelperWithoutLED() {
+        let installed = FileManager.default.fileExists(atPath: "/Library/LaunchDaemons/\(LambaPaths.helperLabel).plist")
+        if !Preferences.onboardingCompleted {
+            onboarding.show(step: .unsupported, install: { false }, finish: { [weak self] in
+                Preferences.onboardingCompleted = true
+                self?.offerHelper()
+            })
+        } else if installed {
+            _ = installHelper()
+        } else if !Preferences.helperOffered {
+            DispatchQueue.main.async { self.offerHelper() } // after launch has finished
+        }
+    }
+
+    private func offerHelper() {
+        Preferences.helperOffered = true
+        guard Alerts.confirm(L10n.helperOfferTitle, detail: L10n.helperOfferBody, action: L10n.onboardingInstall, destructive: false) else { return }
+        _ = installHelper()
+    }
+
     private func installHelper() -> Bool {
         do {
             try installer.install()
-            light.set(light.mode) // apply the current mode now that the helper runs
+            light.helperInstalled()
             return true
         } catch HelperInstaller.Failure.cancelled {
             return false // the panel offers to install again

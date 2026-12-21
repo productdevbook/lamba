@@ -36,6 +36,8 @@ final class ContextEngine: ObservableObject {
     private let applier = LookApplier()
     private var selection = ContextSelection()
     private var started = false
+    /// Set by `start()`: the Mac may not show the active context's look yet (e.g. after "Try now").
+    private var needsLaunchApply = false
     private var undoTimer: Timer?
 
     init(defaults: UserDefaults = .standard) {
@@ -53,6 +55,7 @@ final class ContextEngine: ObservableObject {
         monitor.onChange = { [weak self] in self?.evaluate() }
         monitor.setWiFiNeeded(usesWiFiRule)
         monitor.start()
+        needsLaunchApply = true
         evaluate()
     }
 
@@ -160,10 +163,16 @@ final class ContextEngine: ObservableObject {
         guard let activeID = selection.update(matched: matched, fallback: fallback),
               let target = contexts.first(where: { $0.id == activeID }) else { return }
 
+        let launching = needsLaunchApply
+        needsLaunchApply = false
         if target.id == current?.id {
             // Same context: just pick up edits, and apply at launch if the Mac isn't showing it yet.
             if current != target { current = target }
-            if defaults.string(forKey: Key.appliedID) != target.id.uuidString { applyAndRemember(target) }
+            if launching, defaults.string(forKey: Key.appliedID) != target.id.uuidString {
+                applyAndRemember(target)
+            } else {
+                applier.applyToNewDisplays(target.look)
+            }
             return
         }
         let byRule = selection.manual == nil && matched == target.id

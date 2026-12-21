@@ -25,6 +25,7 @@ final class SSHTunnels {
 
     func start() {
         stopped = false
+        reapOrphans()
         for host in Self.configuredHosts.keys where processes[host] == nil { launch(host) }
     }
 
@@ -80,6 +81,42 @@ final class SSHTunnels {
         }
     }
 
+    // MARK: Orphans
+
+    /// Process id → command line of the tunnels started, kept on disk: after a crash they keep
+    /// running and hold the remote socket.
+    private static let startedKey = "sshTunnelProcesses"
+    private var reaped = false
+
+    private var started: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: Self.startedKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.startedKey) }
+    }
+
+    /// Once per launch: ends the earlier run's tunnels that are still there.
+    private func reapOrphans() {
+        guard !reaped else { return }
+        reaped = true
+        for (id, command) in started {
+            guard let pid = Int32(id), OrphanProcess.matches(Self.ps(["-ww", "-o", "ppid=,args=", "-p", id]), command: command) else { continue }
+            kill(pid, SIGTERM)
+        }
+        started = [:]
+    }
+
+    private static func ps(_ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/ps")
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return "" }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return output
+    }
+
     private func launch(_ host: String) {
         guard !stopped, let remoteSocket = Self.configuredHosts[host] else { return }
         let process = Process()
@@ -99,15 +136,16 @@ final class SSHTunnels {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        let started = Date()
+        let launched = Date()
         process.terminationHandler = { [weak self] process in
-            DispatchQueue.main.async { self?.ended(host, pid: process.processIdentifier, uptime: Date().timeIntervalSince(started)) }
+            DispatchQueue.main.async { self?.ended(host, pid: process.processIdentifier, uptime: Date().timeIntervalSince(launched)) }
         }
         do {
             try process.run()
+            started[String(process.processIdentifier)] = ([process.executableURL!.path] + process.arguments!).joined(separator: " ")
             processes[host] = process
             hostsByPID[process.processIdentifier] = host
-            startedAt[host] = started
+            startedAt[host] = launched
             // ExitOnForwardFailure makes a failed connection exit quickly; report once settled.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.onChange?() }
         } catch {
@@ -119,6 +157,7 @@ final class SSHTunnels {
         processes[host] = nil
         hostsByPID[pid] = nil
         startedAt[host] = nil
+        started[String(pid)] = nil
         onChange?()
         // A connection that lasted a while resets the backoff; quick failures back off up to a minute.
         if uptime > 60 { retryDelay[host] = nil }
@@ -166,16 +205,7 @@ final class SSHTunnels {
 
     /// Local `ssh` processes whose destination is `host` (by alias).
     private static func sshProcesses(to host: String) -> [Int32] {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/ps")
-        process.arguments = ["-axo", "pid=,comm=,args="]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return [] }
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        return output.split(separator: "\n").compactMap { line in
+        return ps(["-axo", "pid=,comm=,args="]).split(separator: "\n").compactMap { line in
             let fields = line.split(separator: " ", omittingEmptySubsequences: true)
             guard fields.count >= 3, fields[1] == "ssh" || fields[1].hasSuffix("/ssh"),
                   fields.dropFirst(3).contains(where: { $0 == host || $0.hasSuffix("@" + host) }) else { return nil }
