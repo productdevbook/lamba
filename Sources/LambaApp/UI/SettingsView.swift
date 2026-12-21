@@ -97,10 +97,6 @@ struct SettingsView: View {
 // MARK: - General
 
 private struct GeneralSettings: View {
-    @AppStorage(Preferences.Key.defaultPresetID) private var presetID = PomodoroPreset.default.id
-    @AppStorage(Preferences.Key.longBreakMinutes) private var longBreak = 15.0
-    @AppStorage(Preferences.Key.sessionsBeforeLongBreak) private var sessions = 4
-    @AppStorage(Preferences.Key.playSounds) private var playSounds = true
     @AppStorage(Preferences.Key.flashOnPhaseChange) private var flash = true
     @AppStorage(Preferences.Key.haptics) private var haptics = true
     @AppStorage(Preferences.Key.keyboardFlash) private var keyboardFlash = true
@@ -159,18 +155,7 @@ private struct GeneralSettings: View {
                     .foregroundStyle(sleepError == nil ? Color.secondary : Theme.orange)
             }
             DNDShortcutSettings()
-            Section(L10n.pomodoroSection) {
-                Picker(L10n.defaultDuration, selection: $presetID) {
-                    ForEach(PomodoroPreset.all) { Text(L10n.presetLabel($0)).tag($0.id) }
-                }
-                Picker(L10n.longBreak, selection: $longBreak) {
-                    ForEach([10.0, 15, 20, 30], id: \.self) { Text(L10n.minutes(Int($0))).tag($0) }
-                }
-                Picker(L10n.sessionsBeforeLongBreak, selection: $sessions) {
-                    ForEach(2...6, id: \.self) { Text("\($0)").tag($0) }
-                }
-                Toggle(L10n.playSounds, isOn: $playSounds)
-            }
+            PomodoroPreferences()
             Section(L10n.lightsSection) {
                 Toggle(L10n.flashOnPhaseChange, isOn: $flash)
                 Toggle(L10n.keyboardFlash, isOn: $keyboardFlash)
@@ -265,6 +250,71 @@ private struct GeneralSettings: View {
     }
 }
 
+/// The Pomodoro section of General.
+struct PomodoroPreferences: View {
+    @AppStorage(Preferences.Key.defaultPresetID) private var presetID = PomodoroPreset.default.id
+    @AppStorage(Preferences.Key.customWorkMinutes) private var customWork = 45.0
+    @AppStorage(Preferences.Key.customBreakMinutes) private var customBreak = 10.0
+    @AppStorage(Preferences.Key.longBreakMinutes) private var longBreak = 15.0
+    @AppStorage(Preferences.Key.sessionsBeforeLongBreak) private var sessions = 4
+    @AppStorage(Preferences.Key.autoStartBreaks) private var autoBreaks = true
+    @AppStorage(Preferences.Key.autoStartWork) private var autoWork = true
+    @AppStorage(Preferences.Key.pomodoroPauseWhenAway) private var pauseWhenAway = true
+    @AppStorage(Preferences.Key.playSounds) private var playSounds = true
+    @AppStorage(Preferences.Key.dailyGoalSessions) private var dailyGoal = 0
+
+    var body: some View {
+        Section(L10n.pomodoroSection) {
+            lengths
+            behaviour
+            goalPicker
+        }
+    }
+
+    private var goalPicker: some View {
+        Picker(L10n.goalSetting, selection: $dailyGoal) {
+            Text(L10n.off).tag(0)
+            ForEach(DailyGoal.choices, id: \.self) { Text(L10n.goalSessions($0)).tag($0) }
+        }
+    }
+
+    @ViewBuilder
+    private var lengths: some View {
+        Picker(L10n.defaultDuration, selection: $presetID) {
+            ForEach(PomodoroPreset.all) { preset in
+                Text(preset.id == PomodoroPreset.customID ? L10n.pomodoroCustom : L10n.presetLabel(preset)).tag(preset.id)
+            }
+        }
+        if presetID == PomodoroPreset.customID { customSteppers }
+        Picker(L10n.longBreak, selection: $longBreak) {
+            ForEach([10.0, 15, 20, 30], id: \.self) { Text(L10n.minutes(Int($0))).tag($0) }
+        }
+        Picker(L10n.sessionsBeforeLongBreak, selection: $sessions) {
+            ForEach(2...6, id: \.self) { Text("\($0)").tag($0) }
+        }
+    }
+
+    @ViewBuilder
+    private var customSteppers: some View {
+        stepper(L10n.pomodoroCustomWork, value: $customWork, in: Preferences.customWorkRange)
+        stepper(L10n.pomodoroCustomBreak, value: $customBreak, in: Preferences.customBreakRange)
+    }
+
+    private func stepper(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>) -> some View {
+        LabeledContent(title) {
+            Stepper(L10n.minutes(Int(value.wrappedValue)), value: value, in: range, step: 1)
+        }
+    }
+
+    @ViewBuilder
+    private var behaviour: some View {
+        Toggle(L10n.pomodoroAutoBreaks, isOn: $autoBreaks)
+        Toggle(L10n.pomodoroAutoWork, isOn: $autoWork)
+        Toggle(L10n.pomodoroPauseWhenAway, isOn: $pauseWhenAway)
+        Toggle(L10n.playSounds, isOn: $playSounds)
+    }
+}
+
 // MARK: - Dock
 
 private struct DockSettings: View {
@@ -338,21 +388,23 @@ private struct IntegrationSettings: View {
                     title: L10n.connHooksTitle, caption: L10n.connHooksCaption, symbol: "bell.badge",
                     isConnected: { ClaudeHooks.isInstalled },
                     connect: { done in done(Result { try ClaudeHooks.install() }) },
-                    disconnect: { try ClaudeHooks.uninstall() }
+                    disconnect: { done in done(Result { try ClaudeHooks.uninstall() }) }
                 )
                 ConnectionRow(
                     title: L10n.connMCPTitle, caption: L10n.connMCPCaption, symbol: "terminal",
                     isConnected: { ClaudeConnections.isClaudeCodeConnected },
-                    connect: ClaudeConnections.connectClaudeCode
+                    connect: ClaudeConnections.connectClaudeCode,
+                    disconnect: ClaudeConnections.disconnectClaudeCode
                 )
                 if ClaudeConnections.isDesktopInstalled {
                     ConnectionRow(
                         title: L10n.connDesktopTitle, caption: L10n.connDesktopCaption, symbol: "macwindow",
                         isConnected: { ClaudeConnections.isDesktopConnected },
                         connect: { done in done(Result { try ClaudeConnections.connectDesktop() }) },
-                        disconnect: { try ClaudeConnections.disconnectDesktop() }
+                        disconnect: { done in done(Result { try ClaudeConnections.disconnectDesktop() }) }
                     )
                 }
+                AgentReminderPicker()
             } header: {
                 Text(L10n.connSection)
             }
@@ -373,6 +425,18 @@ private struct IntegrationSettings: View {
     }
 }
 
+/// How often the orange flash repeats while Claude is waiting.
+private struct AgentReminderPicker: View {
+    @AppStorage(Preferences.Key.agentReminderMinutes) private var minutes = 2
+
+    var body: some View {
+        Picker(L10n.agentReminder, selection: $minutes) {
+            Text(L10n.agentReminderOff).tag(0)
+            ForEach([1, 2, 5], id: \.self) { Text(L10n.agentReminderEvery($0)).tag($0) }
+        }
+    }
+}
+
 /// "Claude Code notifications  ✓ Connected" or "[Connect]", with progress and errors.
 private struct ConnectionRow: View {
     let title: String
@@ -380,7 +444,7 @@ private struct ConnectionRow: View {
     let symbol: String
     let isConnected: () -> Bool
     let connect: (@escaping (Result<Void, Error>) -> Void) -> Void
-    var disconnect: (() throws -> Void)?
+    var disconnect: ((@escaping (Result<Void, Error>) -> Void) -> Void)?
 
     @State private var connected = false
     @State private var working = false
@@ -405,7 +469,7 @@ private struct ConnectionRow: View {
                 Label(L10n.connConnected, systemImage: "checkmark.circle.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.green)
-                if disconnect != nil { Button(L10n.connDisconnect, action: remove).controlSize(.small) }
+                if disconnect != nil { Button(L10n.connDisconnect, action: remove).controlSize(.small).disabled(working) }
             } else if working {
                 ProgressView().controlSize(.small)
             } else {
@@ -416,13 +480,13 @@ private struct ConnectionRow: View {
     }
 
     private func remove() {
-        do {
-            try disconnect?()
-            error = nil
-        } catch let failure {
-            error = failure.localizedDescription
+        working = true
+        error = nil
+        disconnect? { result in
+            working = false
+            if case let .failure(failure) = result { error = failure.localizedDescription }
+            connected = isConnected()
         }
-        connected = isConnected()
     }
 
     private func run() {

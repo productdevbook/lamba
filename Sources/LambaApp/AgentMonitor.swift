@@ -29,6 +29,14 @@ final class AgentMonitor {
     private var expiringSummary: AgentSummary?
     private var pending: [(prompt: PermissionPrompt, reply: (PermissionDecision) -> Void)] = []
     var onChange: (() -> Void)?
+    /// Something has waited for the user long enough to signal again.
+    var onReminder: (() -> Void)?
+    private var reminders = ReminderPolicy()
+    private var reminderTimer: Timer?
+    private var waitingSince: Date?
+    /// Sessions whose permission request the user has settled. The agent may not report again until
+    /// its next tool call, so they still read as waiting and must not be reminded about.
+    private var answered: Set<String> = []
     /// App each session runs in, and the session that reported last.
     private var hosts: [String: AgentHost] = [:]
     private var lastSession: String?
@@ -58,6 +66,7 @@ final class AgentMonitor {
             return false
         }
         activity.record(event, session: session, detail: detail, at: Date())
+        answered.remove(session ?? "default")
         if let host { remember(host, for: session) }
         lastSession = session ?? "default"
         // A new prompt or the end of the turn means the question was settled elsewhere
@@ -65,7 +74,7 @@ final class AgentMonitor {
         if event == .done || (event == .working && detail == nil) {
             for item in pending where item.prompt.session == session { resolve(item.prompt.id, .ask) }
         }
-        onChange?()
+        changed()
         if event == .done, let finished = sessions.first(where: { $0.id == (session ?? "default") }) {
             onFinish?(finished)
         }
@@ -82,19 +91,54 @@ final class AgentMonitor {
         }
         let prompt = PermissionPrompt(session: session, detail: detail, host: host)
         pending.append((prompt, reply))
-        onChange?()
+        changed()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.permissionTimeout) { [weak self] in
-            self?.resolve(prompt.id, .ask)
+            self?.resolve(prompt.id, .ask, byUser: false)
         }
         return prompt.id
     }
 
-    func resolve(_ id: UUID, _ decision: PermissionDecision) {
+    /// `byUser` is false when the request merely timed out and the terminal still asks.
+    func resolve(_ id: UUID, _ decision: PermissionDecision, byUser: Bool = true) {
         guard let index = pending.firstIndex(where: { $0.prompt.id == id }) else { return }
         let item = pending.remove(at: index)
         item.reply(decision)
         if decision == .allow { activity.record(.working, session: item.prompt.session, detail: item.prompt.detail, at: Date()) }
+        if byUser { answered.insert(item.prompt.session ?? "default") }
+        changed()
+    }
+
+    private func changed() {
+        updateReminder()
         onChange?()
+    }
+
+    /// Permission requests are held in `pending` without a waiting session, so both count.
+    private var isWaiting: Bool {
+        !pending.isEmpty || activity.sessions(at: Date()).contains { $0.event == .waiting && !answered.contains($0.id) }
+    }
+
+    /// Keeps a timer only while something waits; all of it shares one reminder.
+    private func updateReminder() {
+        let now = Date()
+        if isWaiting {
+            waitingSince = waitingSince ?? now
+            startReminderTimer()
+        } else {
+            waitingSince = nil
+            reminderTimer?.invalidate()
+            reminderTimer = nil
+        }
+        reminders.interval = TimeInterval(Preferences.agentReminderMinutes * 60)
+        if reminders.update(waitingSince: waitingSince, now: now) { onReminder?() }
+    }
+
+    private func startReminderTimer() {
+        guard reminderTimer == nil else { return }
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.updateReminder() }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        reminderTimer = timer
     }
 
     /// Keeps a known name when a later report has none (e.g. before the title is generated).

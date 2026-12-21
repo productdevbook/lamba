@@ -17,6 +17,8 @@ final class WireTests: XCTestCase {
             .flash(color: .orange, times: 4),
             .pomodoro(action: .start, settings: PomodoroSettings(workMinutes: 50)),
             .pomodoro(action: .stop, settings: nil),
+            .pomodoroStart(workMinutes: 45, breakMinutes: nil),
+            .pomodoroStart(workMinutes: nil, breakMinutes: nil),
             .status,
             .report(days: 7),
             .vibrate(times: 3),

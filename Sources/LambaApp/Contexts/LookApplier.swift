@@ -94,9 +94,8 @@ final class LookApplier {
             baseline.captureAppearance(isDark: SystemAppearance.isDark, switchesAutomatically: SystemAppearance.switchesAutomatically)
             SystemAppearance.setDark(dark)
         case let .restore(dark):
-            SystemAppearance.setDark(dark)
-            // Setting the mode turned "Auto" off; turn it back on if the user had it.
-            if baseline.switchesAutomatically == true { SystemAppearance.setSwitchesAutomatically(true) }
+            // Setting the mode turns "Auto" off; turn it back on if the user had it.
+            SystemAppearance.setDark(dark, restoringAutomatic: baseline.switchesAutomatically == true)
             baseline.darkMode = nil
             baseline.switchesAutomatically = nil
         }

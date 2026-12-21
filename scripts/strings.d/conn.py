@@ -8,5 +8,8 @@ STRINGS = {
     "conn.desktop.caption": ("Takes effect after Claude Desktop restarts.", "Claude Desktop yeniden açılınca etkin olur.", "Wirkt nach einem Neustart von Claude Desktop."),
     "conn.connect": ("Connect", "Bağla", "Verbinden"),
     "conn.connected": ("Connected", "Bağlı", "Verbunden"),
+    "agent.reminder": ("Remind me while Claude waits", "Claude beklerken hatırlat", "Erinnern, solange Claude wartet"),
+    "agent.reminder.off": ("Off", "Kapalı", "Aus"),
+    "agent.reminder.every": ("Every %d min", "%d dakikada bir", "Alle %d Min."),
     "conn.advanced": ("Manual setup and command line", "Elle kurulum ve komut satırı", "Manuelle Einrichtung und Befehlszeile"),
 }

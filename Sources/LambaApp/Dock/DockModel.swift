@@ -124,18 +124,22 @@ final class DockModel: ObservableObject {
     }
 
     private func editApps(_ change: ([String]) -> [String]) {
-        guard var context = contexts.current else { return }
-        context.appPaths = change(context.appPaths)
-        contexts.update(context)
+        guard let active = contexts.current?.id else { return }
+        // Only the islands style has a context chip to explain apps that differ by context.
+        DockAppList.editing(contexts.contexts, active: active, everywhereIfShared: !isIslands, change)
+            .forEach(contexts.update)
     }
 
-    /// Edits made in the strip or classic style went to a global list; move them over once.
+    private var isIslands: Bool { Preferences.dockStyle == DockStyle.islands.rawValue }
+
+    /// Edits made in the strip or classic style went to a global list; move them over once. The
+    /// old list stays in the defaults.
     private func adoptGlobalPins() {
-        guard let pins = Preferences.dockPinnedPaths else { return }
-        if Preferences.dockStyle != DockStyle.islands.rawValue {
+        guard !Preferences.dockPinsAdopted else { return }
+        if let pins = Preferences.dockPinnedPaths, !isIslands {
             DockAppList.adopting(pins, into: contexts.contexts).forEach(contexts.update)
         }
-        Preferences.dockPinnedPaths = nil
+        Preferences.dockPinsAdopted = true
     }
 
     static func moveToTrash(_ files: [URL]) {

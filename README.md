@@ -29,14 +29,22 @@ what matters right now, including what Claude Code is doing on this Mac and on y
 ## Features
 
 **MagSafe status light.** Green, orange, blinking or off, by hand or from anything that can run a
-command. Builds, scripts and Claude can flash it when they finish or need you.
+command. Builds, scripts and Claude can flash it when they finish or need you, and a status such as
+"do not disturb" can end by itself.
 
-**Pomodoro.** Click the clock to start. A ring fills around the light while you work, the keyboard
-backlight dims for focus and breathes during breaks, and the trackpad taps you when a phase ends.
+**Pomodoro.** Start it from the menu bar or with a click in the Dock. The Dock shows the progress,
+the keyboard backlight dims for focus and breathes during breaks, and the trackpad taps you when a
+phase ends.
+Use a preset or your own lengths, and let phases chain or wait for you. Focus pauses when you lock
+the Mac or it sleeps, and a running timer survives quitting and updates. Set a daily goal and the
+panel shows how far you are, with a streak in Statistics.
 
-**A calmer Dock.** An optional replacement for the macOS Dock, made of small floating islands: the
-clock and Pomodoro, Claude, your apps (with window counts and a window list), a shelf for files and
-quick toggles.
+**A calmer Dock.** An optional replacement for the macOS Dock, in three styles: one floating strip
+(the default), separate islands, or classic magnifying icons. The strip and the islands show your
+apps with window counts and a window list, a shelf for files, clipboard history with pins, recent
+downloads, image and video conversion and quick toggles. Start a Pomodoro by clicking the Lamba
+light in the strip or classic Dock, or the clock in the islands. Drop files on the right-hand tiles
+to shelve or convert them.
 
 **Contexts.** Work, Personal, Presenting, or your own. Each has its own apps and can change the
 wallpaper, light or dark mode, run a Shortcut and open or hide apps. They switch by time, display,
@@ -79,7 +87,8 @@ also turns **Never sleep** off.
 Open **Settings › Integrations** and click **Connect**:
 
 - **Claude Code sessions in the Dock**: working, waiting and done states, permission requests and a
-  notification when a task finishes.
+  notification when a task finishes. While Claude still waits for you, the light flashes orange
+  again (every 2 minutes by default, three times at most).
 - **Let Claude Code control Lamba**: an MCP server, so Claude can set the light, flash it or start
   a Pomodoro.
 - **Let Claude Desktop control Lamba**: the same, for Claude Desktop.
@@ -92,12 +101,15 @@ Open **Settings › Integrations** and click **Connect**:
 
 ```sh
 lamba set green                          # green, orange, off, system, orange-blink-slow …
+lamba set orange --for 25m               # then back to what it was (90s, 25m, 2h)
 lamba flash orange --times 5
-lamba pomodoro start --work 50 --break 10
+lamba pomodoro start --work 50 --break 10   # lengths left out come from Settings
+lamba shelf add report.pdf shot.png      # park files on the Dock shelf
 lamba status
 lamba report --days 30 --csv
 
-make build && lamba flash green || lamba flash orange
+lamba run -- make build                  # green when it succeeds, orange when it fails
+lamba run --after 30 --vibrate -- npm test   # only runs of 30 s or more, with a trackpad tap
 ```
 
 &nbsp;

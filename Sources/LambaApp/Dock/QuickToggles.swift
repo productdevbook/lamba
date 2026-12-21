@@ -27,8 +27,12 @@ final class QuickToggles: ObservableObject {
     @Published var keepAwake = false
     @Published var sleepDisabled = false
     @Published var darkMode = false
-    /// `nil`: the input device has no volume control.
-    @Published var micMuted: Bool?
+    /// `nil`: the input device has no volume control, or it hasn't been read yet.
+    @Published var micMuted: Bool? = QuickToggles.lastMicMuted
+    /// Seeds new instances (the panel makes one each time), so the tile doesn't flicker.
+    private static var lastMicMuted: Bool?
+    /// Only the newest read counts: an older one may predate a toggle.
+    private var micRead = 0
     @Published private(set) var dnd = false
     /// Both shortcuts are chosen in Settings.
     @Published private(set) var dndAvailable = false
@@ -39,7 +43,7 @@ final class QuickToggles: ObservableObject {
 
     func refresh() {
         darkMode = SystemAppearance.isDark
-        micMuted = Microphone.isMuted
+        readMic()
         keepAwake = KeepAwake.isOn
         let defaults = UserDefaults.standard
         dnd = defaults.bool(forKey: Preferences.Key.dndOn)
@@ -69,7 +73,20 @@ final class QuickToggles: ObservableObject {
     func toggleMic() {
         guard let muted = micMuted else { return }
         micMuted = !muted
+        Self.lastMicMuted = !muted
         Microphone.setMuted(!muted)
+        readMic()
+    }
+
+    /// Off the main thread: `refresh` also runs while SwiftUI builds the panel.
+    private func readMic() {
+        micRead += 1
+        let read = micRead
+        Microphone.readMuted { [weak self] muted in
+            guard let self, read == self.micRead else { return }
+            self.micMuted = muted
+            Self.lastMicMuted = muted
+        }
     }
 
     func toggleDND() {

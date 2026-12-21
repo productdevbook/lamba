@@ -8,12 +8,19 @@ let usage = """
 lamba \(LambaVersion.current) — control the MagSafe LED
 
 USAGE:
-  lamba set <state>                 \(LightState.allCases.map(\.rawValue).joined(separator: " | "))
+  lamba set <state> [--for TIME]    \(LightState.allCases.map(\.rawValue).joined(separator: " | "))
+                                    --for 90s, 25m or 2h (a bare number is minutes,
+                                    24h at most), then back to what was there before
   lamba flash <green|orange> [--times N]
                                     blink N times (default 3), then restore
   lamba alternate                   green and orange taking turns
+  lamba run [--after SECONDS] [--vibrate] -- <command> [args...]
+                                    run the command, then flash green if it succeeded or
+                                    orange if it failed; --after skips shorter runs
   lamba pomodoro start [--work MIN] [--break MIN]
+                                    lengths not given come from Lamba's settings
   lamba pomodoro pause|resume|stop|skip
+  lamba shelf add <file>...         park files on the Dock shelf (it keeps the newest 20)
   lamba status
   lamba vibrate [--times N]         vibrate the trackpad (default 3)
   lamba report [--days N] [--csv]  focus statistics (default 7 days)
@@ -59,7 +66,12 @@ func parse(_ args: [String]) -> AppRequest {
     switch args.first {
     case "set":
         guard args.count >= 2, let state = LightState(rawValue: args[1]) else { usageError("unknown state") }
-        return .set(state: state)
+        // `--for=25m` or a missing value must not leave the light on for good.
+        guard args.dropFirst(2).contains(where: { $0.hasPrefix("--for") }) else { return .set(state: state) }
+        guard let seconds = optionValue("--for", in: args).flatMap(DurationText.parse) else {
+            usageError("--for takes a time such as 90s, 25m or 2h, from 1s to 24h")
+        }
+        return .setTimed(state: state, seconds: seconds)
 
     case "flash":
         let color = args.count >= 2 && !args[1].hasPrefix("-") ? LightState(rawValue: args[1]) : .green
@@ -73,13 +85,19 @@ func parse(_ args: [String]) -> AppRequest {
     case "pomodoro":
         guard args.count >= 2, let action = PomodoroAction(rawValue: args[1]) else { usageError("unknown pomodoro action") }
         guard action == .start else { return .pomodoro(action: action, settings: nil) }
-        var settings = PomodoroSettings()
-        if let work = minutes("--work", in: args) { settings.workMinutes = work }
-        if let rest = minutes("--break", in: args) { settings.shortBreakMinutes = rest }
-        return .pomodoro(action: action, settings: settings)
+        return .pomodoroStart(workMinutes: minutes("--work", in: args), breakMinutes: minutes("--break", in: args))
 
     case "status":
         return .status
+
+    case "shelf":
+        guard args.count >= 3, args[1] == "add" else { usageError("usage: lamba shelf add <file>...") }
+        let files = args.dropFirst(2).map { path -> URL in
+            guard FileManager.default.fileExists(atPath: path) else { fail("No such file: \(path)") }
+            return URL(fileURLWithPath: path)
+        }
+        // Only what the shelf can hold, which also keeps the message within the socket's limit.
+        return .shelf(paths: ShelfList.adding(files, to: []).map(\.path))
 
     case "vibrate":
         let times = optionValue("--times", in: args).flatMap(Int.init) ?? 3
@@ -186,7 +204,7 @@ func execute(_ request: AppRequest) -> Never {
     }
 }
 
-signal(SIGPIPE, SIG_IGN)
+let inheritedSIGPIPE = signal(SIGPIPE, SIG_IGN)
 let arguments = Array(CommandLine.arguments.dropFirst())
 
 switch arguments.first {
@@ -194,6 +212,16 @@ case nil, "help", "-h", "--help":
     print(usage)
 case "version", "--version":
     print(LambaVersion.current)
+case "run":
+    do {
+        let command = try RunCommand.parse(Array(arguments.dropFirst()))
+        let wasIgnored = unsafeBitCast(inheritedSIGPIPE, to: Int.self) == unsafeBitCast(SIG_IGN, to: Int.self)
+        Run.run(command, restoreSIGPIPE: !wasIgnored)
+    } catch let error as RunCommand.UsageError {
+        usageError(error.message)
+    } catch {
+        usageError("\(error)")
+    }
 case "mcp":
     MCPServer(service: AppClient()).run()
 case "ssh-setup":

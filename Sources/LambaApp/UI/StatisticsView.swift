@@ -15,7 +15,7 @@ struct StatisticsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 toolbar
                 if let report {
-                    KPIRow(report: report)
+                    KPIRow(report: report, goal: model.goalProgress, goalStreakDays: model.goalStreakDays)
                     FocusChartCard(report: report, dayCount: dayCount)
                     HStack(alignment: .top, spacing: 12) {
                         UsageCard(title: L10n.lightUsage, shares: report.light, name: L10n.lightName, swatch: { LightSwatch(name: $0) })
@@ -70,6 +70,8 @@ struct StatisticsView: View {
 
 private struct KPIRow: View {
     let report: ActivityReport
+    let goal: DailyGoal.Progress?
+    let goalStreakDays: Int
 
     var body: some View {
         HStack(spacing: 10) {
@@ -77,7 +79,12 @@ private struct KPIRow: View {
             StatTile(label: L10n.kpiSessions, value: "\(report.completedSessions)")
             StatTile(label: L10n.kpiStreak, value: L10n.streakDays(report.streakDays))
             StatTile(label: L10n.kpiFlashes, value: "\(report.flashes)")
+            if let goal { goalTile(goal) }
         }
+    }
+
+    private func goalTile(_ goal: DailyGoal.Progress) -> some View {
+        StatTile(label: L10n.goalStreak, value: L10n.streakDays(goalStreakDays), detail: L10n.goalToday(goal.completed, goal.goal))
     }
 
     /// Change vs the previous period of the same length; hidden when there is nothing to compare.
@@ -99,6 +106,7 @@ private struct StatTile: View {
     let label: String
     let value: String
     var delta: Delta?
+    var detail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -110,6 +118,13 @@ private struct StatTile: View {
                 .font(.system(size: 18, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             if let delta {
                 // Direction is carried by the arrow icon and its color; the text stays in text ink.
                 HStack(spacing: 3) {

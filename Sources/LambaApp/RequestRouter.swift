@@ -8,18 +8,28 @@ final class RequestRouter {
     private let pomodoro: PomodoroController
     private let activity: ActivityTracker
     private let agents: AgentMonitor
+    private let shelf: ShelfModel
     /// Background SSH tunnels; requests through them are matched to the user's terminal.
     weak var tunnels: SSHTunnels?
 
-    init(light: LightController, pomodoro: PomodoroController, activity: ActivityTracker, agents: AgentMonitor) {
+    init(light: LightController, pomodoro: PomodoroController, activity: ActivityTracker, agents: AgentMonitor, shelf: ShelfModel) {
+        self.shelf = shelf
         self.light = light
         self.pomodoro = pomodoro
         self.activity = activity
         self.agents = agents
+        agents.onReminder = { [weak self] in self?.signal(.orange, times: 3) }
+        light.onHoldExpired = { [weak light, weak pomodoro] original in
+            if original.returnsToPomodoro, let pomodoro, pomodoro.isRunning {
+                pomodoro.reclaimLight()
+            } else {
+                light?.set(original.mode)
+            }
+        }
     }
 
     var status: AppStatus {
-        AppStatus(light: light.mode.name, pomodoro: pomodoro.snapshot)
+        AppStatus(light: light.mode.name, pomodoro: pomodoro.snapshot, lightSecondsLeft: light.holdSecondsLeft)
     }
 
     func handle(_ data: Data) -> Data {
@@ -74,6 +84,13 @@ final class RequestRouter {
             setManually(.solid(state))
             message = "Light set to \(state.rawValue)."
 
+        case let .setTimed(state, seconds):
+            guard DurationText.range.contains(seconds) else {
+                return .failure("A timed light lasts from 1 second to 24 hours.", status: status)
+            }
+            setTimed(.solid(state), seconds: seconds)
+            message = "Light set to \(state.rawValue) for \(DurationText.clock(Int(seconds.rounded(.up))))."
+
         case .alternate:
             setManually(.pattern(.alternate))
             message = "Light alternating green/orange."
@@ -91,6 +108,10 @@ final class RequestRouter {
                 return .failure("No Pomodoro is running.", status: status)
             }
             message = handlePomodoro(action, settings: settings)
+
+        case let .pomodoroStart(work, rest):
+            pomodoro.start(settings: Preferences.settings(for: Preferences.defaultPreset).overriding(work: work, rest: rest))
+            message = "Pomodoro started."
 
         case .status:
             message = nil
@@ -114,18 +135,34 @@ final class RequestRouter {
             }
             message = "Agent \(event.rawValue)."
 
+        case let .shelf(paths):
+            // Relative paths would resolve against the app's directory, not the caller's.
+            let files = paths.filter { $0.hasPrefix("/") && FileManager.default.fileExists(atPath: $0) }
+            guard !files.isEmpty else { return .failure("None of these files exist.", status: status) }
+            message = shelfMessage(added: shelf.add(files.map { URL(fileURLWithPath: $0) }))
+
         case let .report(days):
             return AppResponse(ok: true, status: status, report: activity.report(days: days))
         }
 
         // Only commands about the light fail with it; everything else works without the LED.
         switch request {
-        case .set, .alternate, .flash:
+        case .set, .setTimed, .alternate, .flash:
             if let error = light.lastError { return .failure(error, status: status) }
         default:
             break
         }
         return .success(message, status: status)
+    }
+
+    private func shelfMessage(added: Int) -> String {
+        var message = "Added \(added) \(added == 1 ? "file" : "files") to the shelf."
+        if !Preferences.dockEnabled {
+            message += " They will appear when the Dock is turned on."
+        } else if Preferences.dockStyle == DockStyle.classic.rawValue {
+            message += " The classic Dock has no shelf; they will appear in the strip or islands style."
+        }
+        return message
     }
 
     /// Requests from remote machines (through an SSH-forwarded socket) can't know where they run
@@ -166,19 +203,29 @@ final class RequestRouter {
 
     /// A manual light choice ends a running Pomodoro, so the two never fight over the LED.
     func setManually(_ mode: LightMode) {
+        light.endHold()
         // A Pomodoro keeps running; it just stops driving the LED.
         if pomodoro.isRunning { pomodoro.releaseLight() }
         light.set(mode)
     }
 
+    /// Like a manual choice, but what was there comes back after `seconds`.
+    private func setTimed(_ mode: LightMode, seconds: TimeInterval) {
+        let fromPomodoro = pomodoro.isRunning && pomodoro.drivesLight
+        light.set(mode, for: seconds) {
+            LightController.HeldFrom(
+                mode: fromPomodoro ? pomodoro.lightBeforeStart ?? .solid(.system) : light.mode,
+                returnsToPomodoro: fromPomodoro)
+        }
+        if fromPomodoro { pomodoro.lendLight() }
+    }
+
     private func handlePomodoro(_ action: PomodoroAction, settings: PomodoroSettings?) -> String {
         switch action {
         case .start:
-            // The CLI and MCP can't choose the long break, so it comes from Settings.
-            var settings = settings ?? PomodoroSettings()
-            settings.longBreakMinutes = Preferences.longBreakMinutes
-            settings.sessionsBeforeLongBreak = Preferences.sessionsBeforeLongBreak
-            pomodoro.start(settings: settings)
+            // Older CLI and MCP processes send lengths only; the rest comes from Settings.
+            pomodoro.start(settings: settings.map(Preferences.applyingUserChoices)
+                ?? Preferences.settings(for: Preferences.defaultPreset))
             return "Pomodoro started."
         case .pause:
             pomodoro.pause()

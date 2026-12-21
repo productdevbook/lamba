@@ -94,6 +94,9 @@ extension L10n {
 }
 
 extension L10n {
+    static var agentReminder: String { tr("agent.reminder") }
+    static var agentReminderOff: String { tr("agent.reminder.off") }
+    static func agentReminderEvery(_ minutes: Int) -> String { format("agent.reminder.every", minutes) }
     static var connSection: String { tr("conn.section") }
     static var connHooksTitle: String { tr("conn.hooks.title") }
     static var connHooksCaption: String { tr("conn.hooks.caption") }

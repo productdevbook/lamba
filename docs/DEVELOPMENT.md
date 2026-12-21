@@ -66,21 +66,43 @@ SIGN_IDENTITY="Developer ID Application: …" ./scripts/build-app.sh   # release
 open build/Lamba.app
 ```
 
-On first launch a welcome window explains the one-time admin password prompt (Macs without a
-MagSafe LED get an explanation instead, and Pomodoro/statistics keep working). It installs the helper, its launchd plist and `/usr/local/bin/lamba`.
+On first launch a welcome window explains the one-time admin password prompt. It installs the helper,
+its launchd plist and `/usr/local/bin/lamba`. Macs without a MagSafe LED get an explanation that there
+is no light (Pomodoro/statistics keep working) and then a one-time offer to install the same helper,
+needed for Never sleep, fans and the `lamba` command. Once installed it is reinstalled after updates,
+until it is uninstalled in Lamba.
+
+## AppleScript and processes
+
+Never wait for AppleScript or a child process on the main thread where SwiftUI may be updating a
+view (a `body`, `onAppear`, a `@StateObject`'s `init`). The wait spins the run loop, layout
+re-enters itself and AttributeGraph aborts the app. Run AppleScript with `OSAScript` on a background
+queue and publish the result on the main queue (`Microphone`, `SystemAppearance`, `SystemSleep`).
 
 ## CLI
 
 ```sh
 lamba set green|orange|off|system|orange-blink-slow|orange-blink-fast
+lamba set orange --for 25m        # 90s, 25m, 2h; a bare number is minutes (1 s to 24 h)
+lamba run [--after SECONDS] [--vibrate] -- make build   # flash by exit status
 lamba flash green --times 3
 lamba alternate
-lamba pomodoro start --work 50 --break 10
+lamba pomodoro start --work 50 --break 10   # lengths left out come from Settings
 lamba pomodoro pause|resume|skip|stop
+lamba shelf add <file>...         # park files on the Dock shelf
 lamba status
 lamba vibrate --times 3            # trackpad haptics, felt through the case (also with the lid closed)
 lamba report --days 30            # focus statistics; add --csv for a daily table
 ```
+
+- **`run`** (`RunCommand`, `LambaCLI/Run.swift`): the command is spawned with `posix_spawnp` (no shell)
+  in the terminal's foreground process group and keeps stdio; `lamba` exits with its status (128 + n
+  for a signal) and passes on `SIGTERM` and `SIGHUP`. Nothing is announced after Ctrl-C, and it stays
+  silent when Lamba is not running.
+- **Timed light** (`set --for`, `minutes` of MCP `set_light`; `LightHold`): the app returns to the mode
+  from before the first timed set, or hands the LED back to a Pomodoro that was driving it. Choosing a
+  light or starting a Pomodoro cancels it; a flash does not. It is not saved across launches, and there
+  is no helper fallback: the app must be running.
 
 ## Claude
 
@@ -91,10 +113,26 @@ lamba report --days 30            # focus statistics; add --csv for a daily tabl
 "lamba": { "command": "/usr/local/bin/lamba", "args": ["mcp"] }
 ```
 
-MCP tools: `set_light`, `flash_light`, `pomodoro`, `vibrate`, `get_report`, `get_status`.
+MCP tools: `set_light` (optional `minutes`), `flash_light`, `pomodoro`, `vibrate`, `get_report`, `get_status`.
 
 Haptics use the private MultitouchSupport `MTActuator` API (works without a finger on the trackpad and
 with the lid closed) and fall back to the public `NSHapticFeedbackManager` if that API disappears.
+
+## Pomodoro
+
+The state machine and its rules are in `LambaCore` (`Pomodoro`, `PomodoroAutoPause`, `PomodoroRestore`)
+and unit-tested; `PomodoroController` applies them.
+
+- **Away:** `PresenceMonitor` forwards sleep, display sleep and screen lock (the distributed
+  notifications `com.apple.screenIsLocked` / `screenIsUnlocked` are undocumented; sleep still works
+  without them). Focus pauses, breaks run on. Back within 15 minutes, it resumes.
+- **Restore:** the timer is saved in UserDefaults on every change and every 30 s. A running one saved
+  up to 15 minutes ago carries on, a paused one up to 12 hours; older ones only log their focus time.
+  Stop discards it. It comes back once the helper is ready.
+- **Waiting:** with "Start breaks/focus automatically" off, a phase that follows a finished one stays
+  paused until resumed (`lamba pomodoro resume` too). A skip starts at once.
+- **Settings over IPC:** `lamba pomodoro start` and the MCP tool send `pomodoroStart` with only the
+  lengths given; the app fills in the rest.
 
 ## Statistics
 
@@ -102,6 +140,11 @@ The app keeps a local activity log (`~/Library/Application Support/Lamba/activit
 Pomodoro focus time, light modes, charger state and notification flashes. Nothing leaves the Mac.
 Settings › Statistics shows KPIs, a daily focus chart and usage breakdowns, with CSV export.
 The aggregation lives in `LambaCore/Activity` and is unit-tested.
+
+- **Daily goal** (`dailyGoalSessions`, off by default): completed focus sessions per day (`DailyGoal`).
+  The panel shows today's count and Statistics the days in a row that met it, judged by the current
+  goal. `AppModel` caches both and re-reads the log when something is logged, the day changes or the
+  goal does. The session that reaches it flashes green once more, after the phase flash.
 
 **Claude Code hooks** (`~/.claude/settings.json`): flash green when Claude finishes, orange when it needs you:
 ```json
@@ -136,7 +179,21 @@ light/dark (Apple Events), Dock tint, LED flash, a Shortcuts shortcut (e.g. Focu
 open/hide. Lamba saves the user's own wallpaper/appearance before first changing them and restores
 them when a context leaves the field unset. Wi-Fi rules ask for Location access (macOS 14+ needs it
 to read the network name). Quick toggles: Do Not Disturb (via chosen shortcuts — no public Focus
-API), keep awake, dark mode, microphone. The shelf keeps dropped files for drag-out, AirDrop, copy.
+API), keep awake, dark mode, microphone.
+
+Every Dock style shows the current context's apps. Only Islands has a context chip, so elsewhere a
+pin, unpin or move made on the Dock goes to all contexts while they hold the same apps.
+
+### Strip and islands: shared tiles
+
+- **Windows:** both show window counts under apps and list the windows on hover (two or more;
+  titles need Accessibility). `WindowListHover` holds the hover logic.
+- **Shelf** (`ShelfList`): the newest 20 files, kept for drag-out, AirDrop and copying paths. Files
+  arrive by dropping them on the right-hand tiles (the other half of the drop converts), with
+  "Add to shelf" on a recent download, or with `lamba shelf add` (request `shelf`, absolute paths,
+  local callers only). `AppDelegate` owns the one `ShelfModel`.
+- **Clipboard pins** (`ClipboardList`): up to 10, on top of the 20 recent copies; they survive
+  Clear, not quitting or turning the tile or the Dock off (nothing is written to disk).
 
 ### Live capsules (strip style)
 
@@ -149,6 +206,9 @@ Appear only while something is happening:
   `PermissionRequest` → `lamba agent permission --hook` puts **Allow / Deny** in the Dock; the CLI
   waits (up to ~10 min) and prints Claude Code's decision JSON. Right-click → "Ask in terminal",
   a timeout, or Lamba not running all fall back to the normal terminal prompt.
+  While a prompt is pending or a session is waiting, the orange flash repeats every 2 minutes
+  (`agentReminderMinutes`: off, 1, 2, 5), at most 3 times (`ReminderPolicy`). The count starts over
+  once nothing waits.
 - **Meeting** — the next calendar event within 10 minutes (EventKit, asks for Calendar access);
   click joins the Zoom/Meet/Teams link. A minute before the start the LED flashes and the trackpad vibrates.
 - **Music** — Spotify or Music, from the notifications they broadcast (no permission needed to read);

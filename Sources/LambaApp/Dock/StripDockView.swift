@@ -25,7 +25,7 @@ struct ShrinkToFit<Content: View>: View {
 
 /// The "strip" Dock: one long floating bar made of modules instead of a row of equal icons.
 ///
-/// `[ Lamba status ] | app chips… | other apps… | [ clock · battery ] trash`
+/// `[ Lamba status ] | app chips… | other apps… | [ shelf · clock · battery · tiles · toggles ] trash`
 struct StripDockView: View {
     @ObservedObject var dock: DockModel
     @ObservedObject var model: AppModel
@@ -33,7 +33,11 @@ struct StripDockView: View {
     let meetings: MeetingMonitor
     let nowPlaying: NowPlayingMonitor
     @ObservedObject var contexts: ContextEngine
+    @ObservedObject var shelf: ShelfModel
+    let toggles: QuickToggles
 
+    @StateObject private var windowCounts = WindowCounts()
+    @StateObject private var windowList = WindowListHover()
     @State private var launching: Set<String> = []
     @AppStorage(Preferences.Key.dockDownloads) private var showDownloads = true
     @AppStorage(Preferences.Key.dockClipboard) private var showClipboard = true
@@ -49,19 +53,7 @@ struct StripDockView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            LambaModule(model: model)
-            LiveCapsules(model: model, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
-            ModuleDivider()
-            apps
-            ModuleDivider()
-            if showSystem { SystemStatusTile(onDark: true) }
-            StatusModule(chargeState: model.chargeState)
-            if showClipboard { ClipboardTile(onDark: true) }
-            if showConvert { ConvertTile(onDark: true) }
-                if showDownloads { DownloadsTile(onDark: true) }
-            TrashChip()
-        }
+        modules
         .padding(StripMetrics.inset)
         .frame(height: StripMetrics.height)
         .background(background)
@@ -73,10 +65,52 @@ struct StripDockView: View {
         .animation(.easeOut(duration: 0.2), value: slotIDs)
         .animation(.spring(response: 0.38, dampingFraction: 0.85), value: contexts.lastSwitch)
         .animation(.easeInOut(duration: 0.3), value: contexts.current?.id)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: shelf.items.count)
+        .tracksWindows(windowCounts, dock: dock)
         .onPreferenceChange(ChipFrames.self) { chipFrames = $0 }
+        .onChange(of: hovered) { hoverChanged(to: $0) }
         .onChange(of: runningPaths) { running in
             launching.subtract(running)
         }
+    }
+
+    private var modules: some View {
+        HStack(spacing: 6) {
+            LambaModule(model: model)
+            LiveCapsules(model: model, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
+            ModuleDivider()
+            apps
+            ModuleDivider()
+            if showSystem { SystemStatusTile(onDark: true) }
+            fileTiles
+            TrashChip()
+        }
+    }
+
+    /// Files dropped anywhere on these go to the shelf or the converter; the Trash and the app
+    /// chips keep their own drops.
+    private var fileTiles: some View {
+        HStack(spacing: 6) {
+            ShelfTile(shelf: shelf)
+            StatusModule(chargeState: model.chargeState)
+            if showClipboard { ClipboardTile(onDark: true) }
+            if showConvert { ConvertTile(onDark: true, acceptsDrop: false) }
+            if showDownloads { DownloadsTile(shelf: shelf, onDark: true) }
+            QuickTogglesButton(toggles: toggles)
+        }
+        // The tiles are only as tall as the strip's inner height; the zones need a little more.
+        .shelfDropTarget(shelf, zoneOutset: StripMetrics.inset - 2)
+    }
+
+    private func hoverChanged(to id: String?) {
+        // The announcement covers the chips.
+        let item = model.announcement == nil ? allItems.first { $0.id == id } : nil
+        windowList.pointerMoved(
+            to: item,
+            counts: windowCounts,
+            anchor: { id.flatMap { chipFrames[$0] } },
+            isStillHovered: { hovered == id }
+        )
     }
 
     private var allItems: [DockItem] { dock.pinned + dock.others }
@@ -124,8 +158,10 @@ struct StripDockView: View {
             item: item,
             iconSize: iconSize,
             isLaunching: launching.contains(item.path),
+            windows: windowCounts.counts[item.path] ?? 0,
             dock: dock,
             open: {
+                windowList.cancel()
                 if !item.isRunning {
                     // Some apps (Apps, Launchpad) never show up as running; stop pulsing after a while.
                     let path = item.path
@@ -230,6 +266,7 @@ struct LambaModule: View {
 
     private var subtitle: String {
         if let pomodoro = model.pomodoro {
+            if pomodoro.isWaiting == true { return L10n.resumeTitle(pomodoro) }
             return pomodoro.isPaused ? "\(pomodoro.formattedRemaining) · \(L10n.paused)" : pomodoro.formattedRemaining
         }
         return isHovered ? L10n.pomodoroStartMenu : L10n.dockCharge(model.chargeState)
@@ -269,6 +306,7 @@ struct AppChip: View {
     let item: DockItem
     let iconSize: CGFloat
     let isLaunching: Bool
+    let windows: Int
     @ObservedObject var dock: DockModel
     let open: () -> Void
 
@@ -303,13 +341,20 @@ struct AppChip: View {
         return item.isActive ? 0.13 : 0
     }
 
-    /// A short line under running apps; longer for the active one.
+    /// A short line under running apps, longer for the active one; split per window (at most four)
+    /// when there are several.
     private var indicator: some View {
-        Capsule()
-            .fill(Color.white.opacity(item.isActive ? 0.9 : 0.5))
-            .frame(width: item.isActive ? 14 : 4, height: 3)
-            .offset(y: 4)
-            .opacity(item.isRunning ? 1 : 0)
+        let count = min(max(windows, 1), 4)
+        let width: CGFloat = item.isActive ? CGFloat(14 - 2 * (count - 1)) / CGFloat(count) : count == 1 ? 4 : 3
+        return HStack(spacing: 2) {
+            ForEach(0..<count, id: \.self) { _ in
+                Capsule()
+                    .fill(Color.white.opacity(item.isActive ? 0.9 : 0.5))
+                    .frame(width: width, height: 3)
+            }
+        }
+        .offset(y: 4)
+        .opacity(item.isRunning ? 1 : 0)
     }
 }
 

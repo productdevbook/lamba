@@ -38,6 +38,7 @@ final class HelperInstaller {
 
     func install() throws {
         try runPrivileged(script: "install-helper", arguments: [Bundle.main.bundlePath], prompt: L10n.installPrompt)
+        Preferences.helperWanted = true
         for _ in 0..<30 where !isHelperCurrent {
             Thread.sleep(forTimeInterval: 0.1)
         }
@@ -46,6 +47,7 @@ final class HelperInstaller {
 
     func uninstall() throws {
         try runPrivileged(script: "uninstall", arguments: [], prompt: L10n.uninstallPrompt)
+        Preferences.helperWanted = false
     }
 
     /// Runs a bundled shell script as root after the system admin prompt.

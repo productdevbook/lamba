@@ -214,9 +214,9 @@ STRINGS = {
     "settings.keyboardFlash": ("Blink the keyboard light too", "Klavye ışığı da yanıp sönsün", "Tastaturbeleuchtung ebenfalls blinken lassen"),
     "dock.style.classic": ("Classic", "Klasik", "Klassisch"),
     "dock.style.stripFooter": (
-        "A long floating bar: Lamba status and Pomodoro progress, apps, clock and battery.",
-        "Uzun, yüzen bir şerit: Lamba durumu ve Pomodoro ilerlemesi, uygulamalar, saat ve pil.",
-        "Eine lange, schwebende Leiste: Lamba-Status und Pomodoro-Fortschritt, Apps, Uhr und Akku.",
+        "A long floating bar: Lamba status and Pomodoro progress, apps, a shelf, clock, battery and quick toggles.",
+        "Uzun, yüzen bir şerit: Lamba durumu ve Pomodoro ilerlemesi, uygulamalar, raf, saat, pil ve hızlı anahtarlar.",
+        "Eine lange, schwebende Leiste: Lamba-Status und Pomodoro-Fortschritt, Apps, Ablage, Uhr, Akku und Schnellschalter.",
     ),
     "dock.charge.charging": ("Charging", "Şarj oluyor", "Lädt"),
     "dock.charge.plugged": ("Plugged in", "Takılı", "Angeschlossen"),

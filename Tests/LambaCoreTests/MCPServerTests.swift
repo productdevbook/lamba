@@ -58,11 +58,25 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(service.received, [
             .set(state: .orange),
             .flash(color: .green, times: 5),
-            .pomodoro(action: .start, settings: PomodoroSettings(workMinutes: 50)),
+            .pomodoroStart(workMinutes: 50, breakMinutes: nil),
             .vibrate(times: 4),
             .report(days: 30),
             .status,
         ])
+    }
+
+    func testSetLightWithMinutesIsTimed() throws {
+        _ = try toolCall("set_light", #"{"state":"orange","minutes":25}"#)
+        _ = try toolCall("set_light", #"{"state":"green","minutes":0.5}"#)
+        XCTAssertEqual(service.received, [.setTimed(state: .orange, seconds: 1500), .setTimed(state: .green, seconds: 30)])
+    }
+
+    func testSetLightRejectsBadMinutes() throws {
+        for minutes in ["0", "1441", "-1", "\"25\"", "null"] {
+            let result = try toolCall("set_light", "{\"state\":\"orange\",\"minutes\":\(minutes)}")
+            XCTAssertEqual(result["isError"] as? Bool, true, minutes)
+        }
+        XCTAssertTrue(service.received.isEmpty)
     }
 
     func testInvalidArgumentsAreToolErrors() throws {

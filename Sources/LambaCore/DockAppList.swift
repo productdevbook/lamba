@@ -1,3 +1,5 @@
+import Foundation
+
 /// Edits to a Dock app list (bundle paths in display order).
 public enum DockAppList {
     /// The paths without repeats, keeping the first of each (`open -n` lists an app twice).
@@ -15,14 +17,33 @@ public enum DockAppList {
         return result
     }
 
-    /// The strip and classic styles used to keep one global list. Returns the contexts that should
-    /// take it over: none if the user already gave contexts different apps.
+    /// The strip and classic styles used to keep one global list, which the contexts take over.
+    /// Contexts the user gave different apps keep theirs behind the pins, so neither is lost.
+    /// Returns the contexts that changed.
     public static func adopting(_ pins: [String], into contexts: [DockContext]) -> [DockContext] {
-        guard Set(contexts.map(\.appPaths)).count == 1 else { return [] }
-        return contexts.filter { $0.appPaths != pins }.map { context in
-            var context = context
-            context.appPaths = pins
-            return context
+        let shared = shareOneList(contexts)
+        return changing(contexts) { shared ? pins : unique(pins + $0) }
+    }
+
+    /// An edit made on the Dock. It changes the active context, or with `everywhereIfShared` (for
+    /// the styles that don't show which context is active) every context while they all hold the
+    /// same apps. Returns the contexts that changed.
+    public static func editing(
+        _ contexts: [DockContext], active: UUID, everywhereIfShared: Bool, _ change: ([String]) -> [String]
+    ) -> [DockContext] {
+        let everywhere = everywhereIfShared && shareOneList(contexts)
+        return changing(contexts.filter { everywhere || $0.id == active }, change)
+    }
+
+    private static func shareOneList(_ contexts: [DockContext]) -> Bool {
+        Set(contexts.map(\.appPaths)).count == 1
+    }
+
+    private static func changing(_ contexts: [DockContext], _ change: ([String]) -> [String]) -> [DockContext] {
+        contexts.compactMap { context in
+            var changed = context
+            changed.appPaths = change(context.appPaths)
+            return changed.appPaths == context.appPaths ? nil : changed
         }
     }
 }

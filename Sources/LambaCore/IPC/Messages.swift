@@ -31,11 +31,17 @@ public struct HelperResponse: Codable, Equatable, Sendable {
 
 public enum AppRequest: Codable, Equatable, Sendable {
     case set(state: LightState)
+    /// Like `set`, then back to what was there before after `seconds`.
+    case setTimed(state: LightState, seconds: Double)
     case alternate
     case flash(color: LightState, times: Int)
     case pomodoro(action: PomodoroAction, settings: PomodoroSettings?)
+    /// Starts with the user's own settings; only the given lengths differ.
+    case pomodoroStart(workMinutes: Double?, breakMinutes: Double?)
     case status
     case report(days: Int)
+    /// Parks files (absolute paths) on the Dock shelf.
+    case shelf(paths: [String])
     case vibrate(times: Int)
     /// `host` is where the agent runs (app and terminal tab), so the Dock can bring it forward.
     case agent(event: AgentEvent, session: String?, detail: AgentDetail?, host: AgentHost?)
@@ -56,15 +62,20 @@ public struct AppStatus: Codable, Equatable, Sendable {
     public var light: String
     public var pomodoro: PomodoroSnapshot?
 
-    public init(light: String, pomodoro: PomodoroSnapshot?) {
+    /// Seconds until a timed light ends; absent otherwise.
+    public var lightSecondsLeft: Int?
+
+    public init(light: String, pomodoro: PomodoroSnapshot?, lightSecondsLeft: Int? = nil) {
         self.light = light
         self.pomodoro = pomodoro
+        self.lightSecondsLeft = lightSecondsLeft
     }
 
     public var summary: String {
-        var lines = ["light: \(light)"]
+        let timed = lightSecondsLeft.map { " (\(DurationText.clock($0)) left)" } ?? ""
+        var lines = ["light: \(light)\(timed)"]
         if let p = pomodoro {
-            let paused = p.isPaused ? " (paused)" : ""
+            let paused = p.isWaiting == true ? " (waiting to start)" : p.isPaused ? " (paused)" : ""
             lines.append("pomodoro: \(p.phase.rawValue) \(p.formattedRemaining) left\(paused), \(p.completedWorkSessions) completed")
         } else {
             lines.append("pomodoro: off")

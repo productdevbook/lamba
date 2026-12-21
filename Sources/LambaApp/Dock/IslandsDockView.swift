@@ -45,8 +45,7 @@ struct IslandsDockView: View {
     /// Tile frames in window coordinates. Hover comes from the Dock's own pointer tracking
     /// because SwiftUI hover doesn't fire while Lamba isn't the active app.
     @State private var tileFrames: [String: CGRect] = [:]
-    @State private var dwell: Task<Void, Never>?
-    @State private var windowListFor: String?
+    @StateObject private var windowList = WindowListHover()
     @AppStorage(Preferences.Key.dockDownloads) private var showDownloads = true
     @AppStorage(Preferences.Key.dockClipboard) private var showClipboard = true
     @AppStorage(Preferences.Key.dockConvert) private var showConvert = true
@@ -79,7 +78,7 @@ struct IslandsDockView: View {
                 if showSystem { SystemStatusTile() }
                 if showClipboard { ClipboardTile() }
                 if showConvert { ConvertTile(acceptsDrop: false) }
-                if showDownloads { DownloadsTile() }
+                if showDownloads { DownloadsTile(shelf: shelf) }
                 QuickTogglesButton(toggles: toggles)
                 TrashChip()
             }
@@ -96,10 +95,7 @@ struct IslandsDockView: View {
             launching.subtract(running)
         }
         .onChange(of: hovered) { hoverChanged(to: $0) }
-        .onAppear { windowCounts.refresh() }
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in windowCounts.refresh() }
-        // `objectWillChange` fires before the new state is set, so look one turn later.
-        .onReceive(dock.objectWillChange.receive(on: DispatchQueue.main)) { windowCounts.refresh() }
+        .tracksWindows(windowCounts, dock: dock)
     }
 
     // MARK: Apps island
@@ -158,8 +154,7 @@ struct IslandsDockView: View {
             windows: windowCounts.counts[item.path] ?? 0,
             dock: dock,
             open: {
-                dwell?.cancel()
-                closeWindowList()
+                windowList.cancel()
                 if !item.isRunning {
                     // Some apps (Apps, Launchpad) never show up as running; stop pulsing after a while.
                     let path = item.path
@@ -185,39 +180,13 @@ struct IslandsDockView: View {
 
     // MARK: Window list
 
-    /// Resting on an app with two or more windows for a moment lists them above it.
     private func hoverChanged(to id: String?) {
-        dwell?.cancel()
-        // Moving to another app replaces the list; leaving the Dock keeps it so the pointer can
-        // travel up into it.
-        if id != nil, id != windowListFor { closeWindowList() }
-        guard let id, let item = appItems.first(where: { $0.id == id }) else { return }
-        guard (windowCounts.counts[item.path] ?? 0) >= 2, !DockPopover.shared.isShown else { return }
-        dwell = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            guard !Task.isCancelled, hovered == id, !DockPopover.shared.isShown else { return }
-            openWindowList(for: item)
-        }
-    }
-
-    private func openWindowList(for item: DockItem) {
-        guard let anchor = tileFrames[item.id] else { return }
-        let windows = WindowList.windows(of: item)
-        let count = windowCounts.counts[item.path] ?? 0
-        windowListFor = item.id
-        DockPopover.shared.toggle(id: "windows-\(item.id)", anchor: anchor, takesKeyboard: false) {
-            WindowListPopover(item: item, windows: windows, count: count) { window in
-                DockPopover.shared.close()
-                WindowList.raise(window, of: item)
-            }
-        }
-    }
-
-    private func closeWindowList() {
-        guard let id = windowListFor else { return }
-        windowListFor = nil
-        // The list may already be gone, and another popover showing in its place.
-        if DockPopover.shared.shownID == "windows-\(id)" { DockPopover.shared.close() }
+        windowList.pointerMoved(
+            to: appItems.first { $0.id == id },
+            counts: windowCounts,
+            anchor: { id.flatMap { tileFrames[$0] } },
+            isStillHovered: { hovered == id }
+        )
     }
 }
 
@@ -342,7 +311,7 @@ private struct ClockPill: View {
             TimelineView(.periodic(from: .now, by: 15)) { context in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let pomodoro = model.pomodoro {
-                        Text(pomodoro.formattedRemaining)
+                        Text(pomodoro.isWaiting == true ? L10n.resumeTitle(pomodoro) : pomodoro.formattedRemaining)
                             .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundStyle(pomodoro.isPaused ? .secondary : .primary)
                         Text(clock(at: context.date))

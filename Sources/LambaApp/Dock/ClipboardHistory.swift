@@ -1,4 +1,5 @@
 import AppKit
+import LambaCore
 import SwiftUI
 
 extension L10n {
@@ -9,6 +10,8 @@ extension L10n {
     static let clipboardRemove = tr("clipboard.remove")
     static let clipboardShow = tr("clipboard.show")
     static let clipboardFooter = tr("clipboard.footer")
+    static let clipboardPin = tr("clipboard.pin")
+    static let clipboardUnpin = tr("clipboard.unpin")
 }
 
 extension Preferences {
@@ -16,11 +19,16 @@ extension Preferences {
 }
 
 /// The last things copied (text, images and files), kept in memory only. Items that password managers
-/// mark as concealed or transient are skipped.
+/// mark as concealed or transient are skipped. Pins (`ClipboardList`) are in memory too.
 final class ClipboardHistory: ObservableObject {
     static let shared = ClipboardHistory()
 
-    struct Item: Identifiable, Equatable {
+    struct Item: ClipboardEntry, Equatable {
+        enum Key: Hashable {
+            case files([URL])
+            case text(String)
+        }
+
         let id = UUID()
         let date: Date
         let text: String?
@@ -30,12 +38,22 @@ final class ClipboardHistory: ObservableObject {
         /// Files copied in Finder; pasting an entry gives the files back, not their names.
         var files: [URL] = []
 
+        var key: Key? {
+            if !files.isEmpty { return .files(files) }
+            return text.map(Key.text)
+        }
+
         static func == (a: Item, b: Item) -> Bool { a.id == b.id }
     }
 
-    @Published private(set) var items: [Item] = []
+    @Published private var list = ClipboardList<Item>(limit: 20, pinLimit: 10)
 
-    private let limit = 20
+    /// Pinned first, then newest first.
+    var items: [Item] { list.items }
+    var hasUnpinned: Bool { !list.recent.isEmpty }
+    var canPin: Bool { list.canPin }
+    func isPinned(_ item: Item) -> Bool { list.isPinned(item.id) }
+
     private var changeCount = NSPasteboard.general.changeCount
     private var timer: Timer?
     /// Our own writes shouldn't come back as new items.
@@ -57,10 +75,11 @@ final class ClipboardHistory: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
-        if !items.isEmpty { items = [] }
+        if !items.isEmpty { list.removeAll() }
     }
 
-    func copy(_ item: Item) {
+    /// Returns the id of the entry as it is in the history now.
+    func copy(_ item: Item) -> UUID {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         if !item.files.isEmpty { pasteboard.writeObjects(item.files.map { $0 as NSURL }) }
@@ -68,13 +87,24 @@ final class ClipboardHistory: ObservableObject {
         else if let image = item.image { pasteboard.writeObjects([image]) }
         ignoreChange = pasteboard.changeCount
         changeCount = pasteboard.changeCount
-        // Copying again moves it to the top.
-        items.removeAll { $0.id == item.id }
-        items.insert(Item(date: Date(), text: item.text, image: item.image, source: item.source, files: item.files), at: 0)
+        // Copying again moves it to the top, unless it is pinned.
+        let copy = Item(date: Date(), text: item.text, image: item.image, source: item.source, files: item.files)
+        list.moveToTop(item.id, as: copy)
+        return copy.id
     }
 
-    func remove(_ item: Item) { items.removeAll { $0.id == item.id } }
-    func clear() { items.removeAll() }
+    func pin(_ item: Item) { list.pin(item.id) }
+    func unpin(_ item: Item) { list.unpin(item.id) }
+    func remove(_ item: Item) { list.remove(item.id) }
+    func clear() { list.clear() }
+
+#if DEBUG
+    /// Sample entries for the design snapshots; the first one pinned.
+    func preview(_ texts: [String]) {
+        for text in texts.reversed() { list.insert(Item(date: Date(), text: text, image: nil, source: "Notes")) }
+        if let first = items.first { pin(first) }
+    }
+#endif
 
     private func poll() {
         let pasteboard = NSPasteboard.general
@@ -89,18 +119,13 @@ final class ClipboardHistory: ObservableObject {
         let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL] ?? [])
             .compactMap { $0.filePathURL }
         if !files.isEmpty {
-            items.removeAll { $0.files == files }
-            items.insert(Item(date: Date(), text: nil, image: nil, source: source, files: files), at: 0)
+            list.insert(Item(date: Date(), text: nil, image: nil, source: source, files: files))
         } else if let text = pasteboard.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            items.removeAll { $0.text == text }
-            items.insert(Item(date: Date(), text: text, image: nil, source: source), at: 0)
+            list.insert(Item(date: Date(), text: text, image: nil, source: source))
         } else if types.contains(NSPasteboard.PasteboardType.png.rawValue) || types.contains(NSPasteboard.PasteboardType.tiff.rawValue),
                   let image = NSImage(pasteboard: pasteboard) {
-            items.insert(Item(date: Date(), text: nil, image: image, source: source), at: 0)
-        } else {
-            return
+            list.insert(Item(date: Date(), text: nil, image: image, source: source))
         }
-        if items.count > limit { items.removeLast(items.count - limit) }
     }
 }
 
@@ -160,7 +185,7 @@ struct ClipboardPopover: View {
                 }
                 .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if !history.items.isEmpty {
+                if history.hasUnpinned {
                     Button(action: history.clear) {
                         Label(L10n.clipboardClear, systemImage: "trash")
                             .font(.system(size: 11, weight: .medium))
@@ -178,29 +203,42 @@ struct ClipboardPopover: View {
             } else {
                 ScrollView {
                     VStack(spacing: 2) {
-                        ForEach(history.items) { item in
-                            ClipboardRow(item: item, copied: copiedID == item.id) { copy(item) }
-                                .contextMenu { Button(L10n.clipboardRemove) { history.remove(item) } }
-                        }
+                        ForEach(history.items) { item in row(for: item) }
                     }
                 }
                 .frame(height: min(CGFloat(history.items.count) * 52, 420))
             }
             Text(L10n.clipboardFooter).font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(width: 320)
     }
 
+    private func row(for item: ClipboardHistory.Item) -> some View {
+        ClipboardRow(item: item, pinned: history.isPinned(item), copied: copiedID == item.id) { copy(item) }
+            .contextMenu { menu(for: item) }
+    }
+
+    @ViewBuilder
+    private func menu(for item: ClipboardHistory.Item) -> some View {
+        if history.isPinned(item) {
+            Button(L10n.clipboardUnpin) { history.unpin(item) }
+        } else {
+            Button(L10n.clipboardPin) { history.pin(item) }.disabled(!history.canPin)
+        }
+        Button(L10n.clipboardRemove) { history.remove(item) }
+    }
+
     private func copy(_ item: ClipboardHistory.Item) {
-        history.copy(item)
-        copiedID = history.items.first?.id
+        copiedID = history.copy(item)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { DockPopover.shared.close() }
     }
 }
 
 private struct ClipboardRow: View {
     let item: ClipboardHistory.Item
+    let pinned: Bool
     let copied: Bool
     let action: () -> Void
     @State private var hovered = false
@@ -219,6 +257,8 @@ private struct ClipboardRow: View {
                 }
                 if copied {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.green)
+                } else if pinned {
+                    pinMark
                 }
             }
             .padding(.horizontal, 6).padding(.vertical, 5)
@@ -228,6 +268,13 @@ private struct ClipboardRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
+    }
+
+    private var pinMark: some View {
+        Image(systemName: "pin.fill")
+            .font(.system(size: 10))
+            .foregroundStyle(Color.accentColor)
+            .accessibilityLabel(L10n.clipboardPin)
     }
 
     @ViewBuilder private var preview: some View {

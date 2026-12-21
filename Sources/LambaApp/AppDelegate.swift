@@ -6,11 +6,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let power = PowerMonitor()
     private let activity = ActivityTracker()
     private let light = LightController(writer: HelperLightWriter())
-    private lazy var pomodoro = PomodoroController(light: light)
+    private lazy var pomodoro = PomodoroController(light: light, store: .standard)
+    private var presence: PresenceMonitor?
     private let agents = AgentMonitor()
     private let tunnels = SSHTunnels()
     private var statisticsWindow: StatisticsWindowController?
-    private lazy var router = RequestRouter(light: light, pomodoro: pomodoro, activity: activity, agents: agents)
+    /// One instance for the Dock and `lamba shelf add`.
+    private lazy var shelf = ShelfModel()
+    private lazy var router = RequestRouter(light: light, pomodoro: pomodoro, activity: activity, agents: agents, shelf: shelf)
     private var statusItem: StatusItemController?
     private var settingsWindow: SettingsWindowController?
     private var dock: DockWindowController?
@@ -44,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.statisticsWindow = statisticsWindow
         self.statusItem = statusItem
-        let dock = DockWindowController(model: model)
+        let dock = DockWindowController(model: model, shelf: shelf)
         model.reimportDock = { [weak dock] in dock?.reimportApps() }
         self.dock = dock
         self.settingsWindow = settingsWindow
@@ -55,15 +58,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pomodoro.onChange = { [weak statusItem] in statusItem?.refresh() }
         agents.onChange = { [weak model] in model?.refresh() }
         agents.onFinish = { [weak model] in model?.announce($0) }
-        pomodoro.onFocusEnded = { [activity] in activity.focusEnded(start: $0, end: $1, completed: $2) }
+        pomodoro.onFocusEnded = { [activity, weak model] start, end, completed in
+            activity.focusEnded(start: start, end: end, completed: completed)
+            if completed { model?.celebrateGoal(sessionEnd: end) }
+        }
         power.onChange = { [weak statusItem, power, activity] in
             activity.chargeStateChanged(power.state)
             statusItem?.refresh()
         }
         activity.lightModeChanged(light.mode)
         activity.chargeStateChanged(power.state)
+        model.helperInstalled = { [pomodoro] in pomodoro.restore() }
+        presence = PresenceMonitor { [pomodoro] in pomodoro.handle($0) }
 
         ensureHelper()
+        // Without a LED there may never be a helper to wait for.
+        if installer.isHelperCurrent || !HardwareSupport.hasMagSafeLED { pomodoro.restore() }
         if !installer.isHelperCurrent { light.reportHelperMissing() }
         Thermals.shared.releaseLeftover()
         startServer()
@@ -76,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        pomodoro.stop(restoreLight: false) // records an unfinished focus phase
+        pomodoro.suspend() // carries on at the next launch
         light.restoreSystemControl()
         activity.flush()
         dock?.tearDown()
@@ -94,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func ensureHelper() {
         guard installer.needsInstall else {
             Preferences.onboardingCompleted = true
+            Preferences.helperWanted = true // installed by a version that didn't record it
             // The SMC keeps the last forced value, e.g. after a crash: show what the app says.
             if HardwareSupport.hasMagSafeLED { light.set(light.mode) }
             return
@@ -115,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Preferences.onboardingCompleted = true
                 self?.offerHelper()
             })
-        } else if installed {
+        } else if installed || Preferences.helperWanted {
             _ = installHelper()
         } else if !Preferences.helperOffered {
             DispatchQueue.main.async { self.offerHelper() } // after launch has finished
@@ -132,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try installer.install()
             light.helperInstalled()
+            pomodoro.restore()
             return true
         } catch HelperInstaller.Failure.cancelled {
             return false // the panel offers to install again

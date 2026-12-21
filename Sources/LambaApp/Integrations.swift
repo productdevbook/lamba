@@ -35,9 +35,10 @@ enum Integrations {
     static var cliExamples: String {
         """
         lamba set green
+        lamba set orange --for 25m
         lamba flash orange --times 5
         lamba pomodoro start --work 50 --break 10
-        make build && lamba flash green || lamba flash orange
+        lamba run -- make build
         """
     }
 

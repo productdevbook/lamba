@@ -334,6 +334,23 @@ extension L10n {
     static func wallpaperName(_ wallpaper: BuiltinWallpaper) -> String { tr("wallpaper.\(wallpaper.rawValue)") }
 }
 
+// Accessors for the strings in scripts/strings.d/pomodoro.py.
+
+extension L10n {
+    static var pomodoroPauseWhenAway: String { tr("pomodoro.pauseWhenAway") }
+    static var pomodoroCustom: String { tr("pomodoro.custom") }
+    static var pomodoroCustomWork: String { tr("pomodoro.customWork") }
+    static var pomodoroCustomBreak: String { tr("pomodoro.customBreak") }
+    static var pomodoroAutoBreaks: String { tr("pomodoro.autoBreaks") }
+    static var pomodoroAutoWork: String { tr("pomodoro.autoWork") }
+
+    /// What resuming does: "Start break" or "Start focus" for a phase that waits for you.
+    static func resumeTitle(_ snapshot: PomodoroSnapshot) -> String {
+        guard snapshot.isWaiting == true else { return pomodoroResume }
+        return tr(snapshot.phase.isBreak ? "pomodoro.startBreak" : "pomodoro.startFocus")
+    }
+}
+
 /// Per-app language override (stored in the app's own `AppleLanguages` default, applied at launch).
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system, en, tr, de
@@ -362,4 +379,11 @@ enum AppLanguage: String, CaseIterable, Identifiable {
             UserDefaults.standard.set([rawValue], forKey: "AppleLanguages")
         }
     }
+}
+
+extension L10n {
+    static var goalSetting: String { tr("goal.setting") }
+    static var goalStreak: String { tr("goal.streak") }
+    static func goalSessions(_ count: Int) -> String { format("goal.sessions", count) }
+    static func goalToday(_ completed: Int, _ goal: Int) -> String { format("goal.today", completed, goal) }
 }

@@ -2,6 +2,7 @@ STRINGS = {
     "shelf.title": ("Shelf", "Raf", "Ablage"),
     "shelf.tile": ("Shelf, %d files", "Raf, %d dosya", "Ablage, %d Dateien"),
     "shelf.count": ("%d files", "%d dosya", "%d Dateien"),
+    "shelf.add": ("Add to shelf", "Rafa ekle", "Zur Ablage hinzufügen"),
     "shelf.airdrop": ("AirDrop", "AirDrop", "AirDrop"),
     "shelf.copyPaths": ("Copy paths", "Yolları kopyala", "Pfade kopieren"),
     "shelf.copied": ("Copied", "Kopyalandı", "Kopiert"),

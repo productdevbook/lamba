@@ -537,7 +537,8 @@ final class MediaConverter: ObservableObject {
         session.metadata = ((try? await asset.load(.metadata)) ?? []).filter { item in
             item.commonKey != .commonKeyLocation && item.identifier?.rawValue.lowercased().contains("location") != true
         }
-        run.onCancel { session.cancelExport() }
+        // Cancel may have come while the metadata loaded, and a cancelled session must not be started.
+        if run.isCancelled { throw CancellationError() }
 
         let ticker = Task {
             while !Task.isCancelled {
@@ -545,7 +546,11 @@ final class MediaConverter: ObservableObject {
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
         }
-        await session.export()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            session.exportAsynchronously { done.resume() }
+            // Only once it has started: `onCancel` stops right away if Cancel already came.
+            run.onCancel { session.cancelExport() }
+        }
         ticker.cancel()
         guard session.status == .completed else { throw session.error ?? Failure(errorDescription: L10n.convertErrorExport) }
     }

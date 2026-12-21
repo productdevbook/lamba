@@ -28,6 +28,17 @@ enum LightMode: Equatable {
         case let .pattern(pattern): return pattern.name
         }
     }
+
+    /// The reverse of `name`, for the lasting modes.
+    init?(name: String) {
+        if let state = LightState(rawValue: name) {
+            self = .solid(state)
+        } else if name == LightPattern.alternate.name {
+            self = .pattern(.alternate)
+        } else {
+            return nil
+        }
+    }
 }
 
 /// Owns the LED. A persistent `mode` is shown unless a short `flash` overlay is playing.
@@ -42,6 +53,18 @@ final class LightController {
 
     var onChange: (() -> Void)?
 
+    /// What a timed light returns to.
+    struct HeldFrom {
+        let mode: LightMode
+        /// A Pomodoro was driving the LED and gets it back, if it still runs.
+        let returnsToPomodoro: Bool
+    }
+
+    private var hold: LightHold<HeldFrom>?
+    private var holdTimer: Timer?
+    var onHoldExpired: ((HeldFrom) -> Void)?
+    var holdSecondsLeft: Int? { hold?.secondsLeft(at: Date()) }
+
     init(writer: LightWriter) {
         self.writer = writer
     }
@@ -50,6 +73,37 @@ final class LightController {
         self.mode = mode
         if overlay == nil { render() }
         onChange?()
+    }
+
+    /// Shows `mode` for `seconds`. `from` is only asked when no timed light is running yet.
+    func set(_ mode: LightMode, for seconds: TimeInterval, from: () -> HeldFrom) {
+        if hold == nil {
+            hold = LightHold(seconds: seconds, original: from(), now: Date())
+        } else {
+            hold?.restart(seconds: seconds, now: Date())
+        }
+        holdTimer?.invalidate()
+        // Checked against the clock every second: a single long timer would stand still during sleep.
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.checkHold() }
+        RunLoop.main.add(timer, forMode: .common)
+        holdTimer = timer
+        set(mode)
+    }
+
+    /// Forgets the timed light, leaving the LED as it is, for a newer choice to take over.
+    @discardableResult
+    func endHold() -> HeldFrom? {
+        let original = hold?.original
+        holdTimer?.invalidate()
+        holdTimer = nil
+        hold = nil
+        return original
+    }
+
+    private func checkHold() {
+        guard let hold, hold.isOver(at: Date()) else { return }
+        endHold()
+        onHoldExpired?(hold.original)
     }
 
     /// Plays a finite pattern on top of the current mode, then returns to it.
@@ -76,6 +130,7 @@ final class LightController {
     }
 
     func restoreSystemControl() {
+        endHold()
         player?.stop()
         overlay = nil
         mode = .solid(.system)

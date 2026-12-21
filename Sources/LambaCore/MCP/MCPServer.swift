@@ -116,10 +116,18 @@ enum MCPTools {
     static let definitions: [[String: Any]] = [
         [
             "name": "set_light",
-            "description": "Set the MagSafe LED to a fixed state. 'system' gives control back to macOS.",
+            "description": "Set the MagSafe LED to a fixed state. 'system' gives control back to macOS. Give minutes for a status that should end by itself, e.g. do not disturb.",
             "inputSchema": [
                 "type": "object",
-                "properties": ["state": ["type": "string", "enum": LightState.allCases.map(\.rawValue)]],
+                "properties": [
+                    "state": ["type": "string", "enum": LightState.allCases.map(\.rawValue)],
+                    "minutes": [
+                        "type": "number",
+                        "minimum": DurationText.range.lowerBound / 60,
+                        "maximum": DurationText.range.upperBound / 60,
+                        "description": "Optional. After this long the light goes back to what it was before. Without it the state stays.",
+                    ],
+                ],
                 "required": ["state"],
             ],
         ],
@@ -142,8 +150,8 @@ enum MCPTools {
                 "type": "object",
                 "properties": [
                     "action": ["type": "string", "enum": PomodoroAction.allCases.map(\.rawValue)],
-                    "work_minutes": minutesSchema(default: 25),
-                    "break_minutes": minutesSchema(default: 5),
+                    "work_minutes": minutesSchema(),
+                    "break_minutes": minutesSchema(),
                 ],
                 "required": ["action"],
             ],
@@ -171,12 +179,12 @@ enum MCPTools {
         ],
     ]
 
-    private static func minutesSchema(default minutes: Int) -> [String: Any] {
+    private static func minutesSchema() -> [String: Any] {
         [
             "type": "number",
             "minimum": PomodoroSettings.minuteRange.lowerBound,
             "maximum": PomodoroSettings.minuteRange.upperBound,
-            "description": "Only for start. Default \(minutes).",
+            "description": "Only for start. Defaults to the length chosen in Lamba's settings.",
         ]
     }
 
@@ -194,7 +202,11 @@ enum MCPTools {
             guard let raw = arguments["state"] as? String, let state = LightState(rawValue: raw) else {
                 throw MCPToolError.invalidArgument("state")
             }
-            return .set(state: state)
+            guard let value = arguments["minutes"] else { return .set(state: state) }
+            guard let seconds = (value as? NSNumber).map({ $0.doubleValue * 60 }), DurationText.range.contains(seconds) else {
+                throw MCPToolError.invalidArgument("minutes must be between 1 second and 1440 minutes")
+            }
+            return .setTimed(state: state, seconds: seconds)
 
         case "flash_light":
             guard
@@ -209,14 +221,10 @@ enum MCPTools {
             guard let raw = arguments["action"] as? String, let action = PomodoroAction(rawValue: raw) else {
                 throw MCPToolError.invalidArgument("action")
             }
-            var settings: PomodoroSettings?
-            if action == .start {
-                var s = PomodoroSettings()
-                if let work = try minutes("work_minutes", in: arguments) { s.workMinutes = work }
-                if let rest = try minutes("break_minutes", in: arguments) { s.shortBreakMinutes = rest }
-                settings = s
-            }
-            return .pomodoro(action: action, settings: settings)
+            guard action == .start else { return .pomodoro(action: action, settings: nil) }
+            return .pomodoroStart(
+                workMinutes: try minutes("work_minutes", in: arguments),
+                breakMinutes: try minutes("break_minutes", in: arguments))
 
         case "vibrate":
             let times = (arguments["times"] as? NSNumber)?.intValue ?? 3

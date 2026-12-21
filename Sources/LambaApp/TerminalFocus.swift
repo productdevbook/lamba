@@ -6,14 +6,21 @@ enum OSAScript {
     /// Blocks until the script ends. Returns whether it succeeded.
     @discardableResult
     static func run(_ source: String) -> Bool {
+        output(source) != nil
+    }
+
+    /// Blocks until the script ends. Returns what it printed, or nil if it failed.
+    static func output(_ source: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", source]
-        process.standardOutput = FileHandle.nullDevice
+        let pipe = Pipe()
+        process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return false }
+        guard (try? process.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return process.terminationStatus == 0
+        return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
     }
 }
 

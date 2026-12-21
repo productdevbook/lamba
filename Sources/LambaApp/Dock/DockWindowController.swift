@@ -12,15 +12,16 @@ final class DockWindowController {
     private let layout = DockLayout()
     private let meetings = MeetingMonitor()
     private let nowPlaying = NowPlayingMonitor()
-    private let shelf = ShelfModel()
+    private let shelf: ShelfModel
     private let toggles = QuickToggles()
     private var panel: NSPanel?
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var cancellables: Set<AnyCancellable> = []
 
-    init(model: AppModel) {
+    init(model: AppModel, shelf: ShelfModel) {
         self.model = model
+        self.shelf = shelf
         dock = DockModel(contexts: model.contexts)
         meetings.onStartingSoon = { [weak model] in model?.flash(.orange, times: 3) }
         // Settings may have been left applied by a crash; put the system Dock back first.

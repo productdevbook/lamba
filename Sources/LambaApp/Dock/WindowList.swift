@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Combine
 import LambaCore
 import SwiftUI
 
@@ -124,6 +125,80 @@ final class WindowCounts: ObservableObject {
     func refresh() {
         let new = WindowList.countsByPath()
         if new != counts { counts = new }
+    }
+}
+
+/// Resting on an app with two or more windows for a moment lists them above it. Shared by the strip
+/// and the islands.
+final class WindowListHover: ObservableObject {
+    private var dwell: Task<Void, Never>?
+    private var shownFor: String?
+
+    /// `item` is the app under the pointer, if any. `anchor` and `isStillHovered` are asked after
+    /// the delay.
+    func pointerMoved(
+        to item: DockItem?,
+        counts: WindowCounts,
+        anchor: @escaping () -> CGRect?,
+        isStillHovered: @escaping () -> Bool
+    ) {
+        dwell?.cancel()
+        // Moving to another app replaces the list; leaving the Dock keeps it so the pointer can
+        // travel up into it.
+        guard let item else { return }
+        if item.id != shownFor { close() }
+        guard (counts.counts[item.path] ?? 0) >= 2, !DockPopover.shared.isShown else { return }
+        dwell = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled, isStillHovered(), !DockPopover.shared.isShown, let frame = anchor() else { return }
+            self?.open(item, count: counts.counts[item.path] ?? 0, anchor: frame)
+        }
+    }
+
+    /// The app was clicked: no list, and any pending or open one goes away.
+    func cancel() {
+        dwell?.cancel()
+        close()
+    }
+
+    private func open(_ item: DockItem, count: Int, anchor: CGRect) {
+        let windows = WindowList.windows(of: item)
+        shownFor = item.id
+        DockPopover.shared.toggle(id: "windows-\(item.id)", anchor: anchor, takesKeyboard: false) {
+            WindowListPopover(item: item, windows: windows, count: count) { window in
+                DockPopover.shared.close()
+                WindowList.raise(window, of: item)
+            }
+        }
+    }
+
+    private func close() {
+        guard let id = shownFor else { return }
+        shownFor = nil
+        // The list may already be gone, and another popover showing in its place.
+        if DockPopover.shared.shownID == "windows-\(id)" { DockPopover.shared.close() }
+    }
+}
+
+extension View {
+    /// Keeps `counts` fresh while this Dock is shown.
+    func tracksWindows(_ counts: WindowCounts, dock: DockModel) -> some View {
+        modifier(WindowTracking(counts: counts, dock: dock))
+    }
+}
+
+private struct WindowTracking: ViewModifier {
+    let counts: WindowCounts
+    let dock: DockModel
+    /// Held so that redrawing (every pointer move) doesn't restart it.
+    @State private var timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { counts.refresh() }
+            .onReceive(timer) { _ in counts.refresh() }
+            // `objectWillChange` fires before the new state is set, so look one turn later.
+            .onReceive(dock.objectWillChange.receive(on: DispatchQueue.main)) { counts.refresh() }
     }
 }
 

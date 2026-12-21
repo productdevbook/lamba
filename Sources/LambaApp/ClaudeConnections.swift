@@ -16,6 +16,13 @@ enum ClaudeConnections {
         return servers["lamba"] != nil
     }
 
+    private static var isClaudeCodeEntryOurs: Bool {
+        guard let data = try? Data(contentsOf: claudeCodeConfig),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let servers = json["mcpServers"] as? [String: Any] else { return false }
+        return (servers["lamba"] as? [String: Any])?["command"] as? String == Integrations.cliPath
+    }
+
     /// The `claude` executable, if Claude Code is installed in a usual place.
     static var claudeExecutable: URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -26,9 +33,23 @@ enum ClaudeConnections {
 
     /// Runs `claude mcp add --scope user lamba -- <cli> mcp` off the main thread.
     static func connectClaudeCode(completion: @escaping (Result<Void, Error>) -> Void) {
+        runClaude(["mcp", "add", "--scope", "user", "lamba", "--", Integrations.cliPath, "mcp"],
+                  succeeded: { isClaudeCodeConnected }, completion: completion)
+    }
+
+    /// Removes the `lamba` server, if it is the one Lamba added.
+    static func disconnectClaudeCode(completion: @escaping (Result<Void, Error>) -> Void) {
+        guard isClaudeCodeEntryOurs else { return completion(.success(())) }
+        runClaude(["mcp", "remove", "--scope", "user", "lamba"],
+                  succeeded: { !isClaudeCodeEntryOurs }, completion: completion)
+    }
+
+    /// Runs `claude` off the main thread; `succeeded` overrides a failing exit status.
+    private static func runClaude(
+        _ arguments: [String], succeeded: @escaping () -> Bool, completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
-            let arguments = ["mcp", "add", "--scope", "user", "lamba", "--", Integrations.cliPath, "mcp"]
             if let claude = claudeExecutable {
                 process.executableURL = claude
                 process.arguments = arguments
@@ -46,7 +67,7 @@ enum ClaudeConnections {
                 try process.run()
                 let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                 process.waitUntilExit()
-                result = process.terminationStatus == 0 || isClaudeCodeConnected
+                result = process.terminationStatus == 0 || succeeded()
                     ? .success(())
                     : .failure(ConnectionError(message: output.trimmingCharacters(in: .whitespacesAndNewlines)))
             } catch {

@@ -15,20 +15,47 @@ enum PanelSnapshots {
         Preferences.registerDefaults()
         RecentDownloads.shared.start()
         RunLoop.main.run(until: Date().addingTimeInterval(1))
-        save(DownloadsPopover(downloads: .shared).environment(\.colorScheme, .dark), dark: true, to: "\(directory)/downloads-popover.png")
+        let shelf = sampleShelf()
+        shelf.clear()
+        save(DownloadsPopover(downloads: .shared, shelf: shelf).environment(\.colorScheme, .dark), dark: true, to: "\(directory)/downloads-popover.png")
         ClipboardHistory.shared.start()
         SystemStatus.shared.start()
         RunLoop.main.run(until: Date().addingTimeInterval(2.2))
         save(SystemStatusPopover(status: .shared).environment(\.colorScheme, .dark), dark: true, to: "\(directory)/system-popover.png")
         save(ClipboardPopover(history: .shared).environment(\.colorScheme, .dark), dark: true, to: "\(directory)/clipboard-popover.png")
+        let pins = ClipboardHistory()
+        pins.preview(["Kind regards, Sam", "https://example.com", "swift build && swift test"])
+        save(ClipboardPopover(history: pins).environment(\.colorScheme, .dark), dark: true, to: "\(directory)/clipboard-pins.png")
+        saveStrip(shelf: shelf, to: "\(directory)/strip.png")
+        shelf.add(["/System/Library/CoreServices/Finder.app", "/etc/hosts"].map { URL(fileURLWithPath: $0) })
+        saveStrip(shelf: shelf, to: "\(directory)/strip-shelf.png")
         for dark in [false, true] {
             save(HStack(spacing: 4) { SystemStatusTile(); ClipboardTile() }.padding(8), dark: dark, to: "\(directory)/tools-tile-\(dark ? "dark" : "light").png")
-            save(HStack(spacing: 4) { DownloadsTile(); TrashChip() }.padding(8), dark: dark, to: "\(directory)/downloads-tile-\(dark ? "dark" : "light").png")
+            save(HStack(spacing: 4) { DownloadsTile(shelf: shelf); TrashChip() }.padding(8), dark: dark, to: "\(directory)/downloads-tile-\(dark ? "dark" : "light").png")
             let suffix = dark ? "dark" : "light"
             let idle = makeModel { light, _ in light.set(.solid(.green)) }
             save(PanelView(model: idle), dark: dark, to: "\(directory)/panel-idle-\(suffix).png")
             let running = makeModel { _, pomodoro in pomodoro.start() }
             save(PanelView(model: running), dark: dark, to: "\(directory)/panel-pomodoro-\(suffix).png")
+            let waiting = makeModel { _, pomodoro in
+                let settings = PomodoroSettings(autoStartBreaks: false)
+                var timer = PomodoroTimer(settings: settings, startingAt: Date().addingTimeInterval(-settings.duration(of: .work)))
+                _ = timer.tick(at: Date())
+                pomodoro.preview(timer)
+            }
+            save(PanelView(model: waiting), dark: dark, to: "\(directory)/panel-waiting-\(suffix).png")
+            // A volatile domain: shows the custom steppers without saving anything.
+            UserDefaults.standard.setVolatileDomain([Preferences.Key.defaultPresetID: PomodoroPreset.customID], forName: UserDefaults.argumentDomain)
+            save(Form { PomodoroPreferences() }.formStyle(.grouped).frame(width: 640, height: 500), dark: dark, to: "\(directory)/settings-pomodoro-\(suffix).png")
+            UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
+            // Again volatile: the panel and statistics with a daily goal.
+            UserDefaults.standard.setVolatileDomain([Preferences.Key.dailyGoalSessions: 4], forName: UserDefaults.argumentDomain)
+            let goal = makeModel { _, _ in }
+            save(PanelView(model: goal), dark: dark, to: "\(directory)/panel-goal-\(suffix).png")
+            let goalRunning = makeModel { _, pomodoro in pomodoro.start() }
+            save(PanelView(model: goalRunning), dark: dark, to: "\(directory)/panel-goal-running-\(suffix).png")
+            save(StatisticsView(model: goal).frame(width: 620, height: 640), dark: dark, to: "\(directory)/statistics-goal-\(suffix).png")
+            UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
             for step in [OnboardingView.Step.welcome, .done, .unsupported] {
                 save(OnboardingView(step: step, install: { true }, finish: {}), dark: dark, to: "\(directory)/onboarding-\(step)-\(suffix).png")
             }
@@ -41,6 +68,17 @@ enum PanelSnapshots {
             save(DropZones(convertEnabled: true, overConvert: true).frame(width: 260, height: 52).padding(8), dark: dark, to: "\(directory)/dropzones-\(dark ? "dark" : "light").png")
         }
         save(ConvertPopover(converter: .shared).environment(\.colorScheme, .dark), dark: true, to: "\(directory)/convert-popover.png")
+        // In the strip they reach almost to its edges.
+        save(DropZones(convertEnabled: true, overConvert: false).frame(width: 260, height: StripMetrics.height - 4).padding(8), dark: true, to: "\(directory)/dropzones-strip.png")
+    }
+
+    private static func saveStrip(shelf: ShelfModel, to path: String) {
+        let model = makeModel { _, _ in }
+        let layout = DockLayout()
+        let strip = StripDockView(
+            dock: DockModel(contexts: model.contexts), model: model, layout: layout, meetings: MeetingMonitor(),
+            nowPlaying: NowPlayingMonitor(), contexts: model.contexts, shelf: shelf, toggles: QuickToggles())
+        save(strip.frame(width: 1400, height: layout.windowHeight), dark: true, to: path)
     }
 
     private static func makeModel(_ setUp: (LightController, PomodoroController) -> Void) -> AppModel {
@@ -49,8 +87,14 @@ enum PanelSnapshots {
         setUp(light, pomodoro)
         let activity = ActivityTracker(store: ActivityStore(url: sampleActivity()))
         let agents = AgentMonitor()
-        let router = RequestRouter(light: light, pomodoro: pomodoro, activity: activity, agents: agents)
+        let shelf = sampleShelf()
+        let router = RequestRouter(light: light, pomodoro: pomodoro, activity: activity, agents: agents, shelf: shelf)
         return AppModel(light: light, pomodoro: pomodoro, router: router, installer: HelperInstaller(), power: PowerMonitor(), activity: activity, agents: agents)
+    }
+
+    /// Kept in the temporary directory, away from the user's preferences.
+    private static func sampleShelf() -> ShelfModel {
+        ShelfModel(defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "lamba-snapshot-shelf")!)
     }
 
     /// Two weeks of plausible activity in a temp file, so statistics render with data.

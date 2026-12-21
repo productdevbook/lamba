@@ -98,6 +98,7 @@ final class RecentDownloads: ObservableObject {
 
 /// A fanned stack of the two newest downloads with a down-arrow badge; a dot counts new ones.
 struct DownloadsTile: View {
+    let shelf: ShelfModel
     @ObservedObject var downloads = RecentDownloads.shared
     /// The strip is always dark; the islands follow the system appearance.
     var onDark = false
@@ -163,7 +164,7 @@ struct DownloadsTile: View {
 
     private func toggle() {
         downloads.markSeen()
-        DockPopover.shared.toggle(id: "downloads", anchor: frame) { DownloadsPopover(downloads: downloads) }
+        DockPopover.shared.toggle(id: "downloads", anchor: frame) { DownloadsPopover(downloads: downloads, shelf: shelf) }
     }
 }
 
@@ -171,6 +172,7 @@ struct DownloadsTile: View {
 
 struct DownloadsPopover: View {
     @ObservedObject var downloads: RecentDownloads
+    let shelf: ShelfModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -195,7 +197,7 @@ struct DownloadsPopover: View {
             } else {
                 ScrollView {
                     VStack(spacing: 2) {
-                        ForEach(downloads.files) { DownloadRow(file: $0, downloads: downloads) }
+                        ForEach(downloads.files) { DownloadRow(file: $0, downloads: downloads, shelf: shelf) }
                     }
                 }
                 .frame(height: min(CGFloat(downloads.files.count) * 50, 400))
@@ -224,6 +226,7 @@ private struct TintedIconLabel: LabelStyle {
 private struct DownloadRow: View {
     let file: RecentDownloads.File
     let downloads: RecentDownloads
+    let shelf: ShelfModel
     @State private var hovered = false
 
     var body: some View {
@@ -264,6 +267,9 @@ private struct DownloadRow: View {
         .onDrag { NSItemProvider(contentsOf: file.url) ?? NSItemProvider() }
         .contextMenu {
             Button(L10n.downloadsShowInFinder) { downloads.showInFinder(file) }
+            if !file.inProgress {
+                Button(L10n.shelfAdd) { shelf.add([file.url]) }
+            }
             Button(L10n.downloadsMoveToTrash) { downloads.trash(file) }
         }
     }

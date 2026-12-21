@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 extension L10n {
     static let shelfTitle = tr("shelf.title")
+    static let shelfAdd = tr("shelf.add")
     static let shelfAirDrop = tr("shelf.airdrop")
     static let shelfCopyPaths = tr("shelf.copyPaths")
     static let shelfCopied = tr("shelf.copied")
@@ -21,7 +22,6 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var items: [URL] = []
 
     static let defaultsKey = "dockShelf"
-    static let limit = 20
     private let defaults: UserDefaults
     /// Parked files on a drive that isn't connected: not shown, but not forgotten.
     private var away: [String] = []
@@ -48,17 +48,17 @@ final class ShelfModel: ObservableObject {
         items += found.map { URL(fileURLWithPath: $0) }
     }
 
-    func add(_ urls: [URL]) {
-        var new = items
-        for url in urls where url.isFileURL {
-            let url = url.standardizedFileURL
-            away.removeAll { $0 == url.path }
-            if !new.contains(url) { new.append(url) }
-        }
-        if new.count > Self.limit { new = Array(new.suffix(Self.limit)) }
-        guard new != items else { return }
+    /// Returns how many of the files are new on the shelf.
+    @discardableResult
+    func add(_ urls: [URL]) -> Int {
+        let new = ShelfList.adding(urls, to: items)
+        let paths = Set(new.map(\.path))
+        away.removeAll { paths.contains($0) }
+        guard new != items else { return 0 }
+        let before = Set(items.map(\.path))
         items = new
         save()
+        return paths.subtracting(before).count
     }
 
     func remove(_ url: URL) {
@@ -116,7 +116,7 @@ struct Thumbnail: View {
 
 // MARK: - Tile
 
-/// The shelf tile in the right island: a small stack of the parked files with a count; opens the
+/// The shelf tile of the strip and the right island: a small stack of the parked files with a count; opens the
 /// shelf popover on click. Renders nothing when the shelf is empty.
 struct ShelfTile: View {
     @ObservedObject var shelf: ShelfModel
@@ -259,11 +259,13 @@ private struct ShelfItem: View {
 
 // MARK: - Drop target
 
-/// The whole right island takes dropped files. While files are dragged over it, it splits into
+/// The group of tiles this wraps (the right island, or the strip's right end) takes dropped files. While files are dragged over it, it splits into
 /// two large targets: park them on the shelf, or shrink and convert them. The half under the
 /// pointer decides.
 private struct IslandDropTarget: ViewModifier {
     let shelf: ShelfModel
+    /// How far the drop zones reach above and below the content.
+    let zoneOutset: CGFloat
     @AppStorage(Preferences.Key.dockConvert) private var convertEnabled = true
     @State private var targeted = false
     @State private var overConvert = false
@@ -286,6 +288,7 @@ private struct IslandDropTarget: ViewModifier {
 
     private var zones: some View {
         DropZones(convertEnabled: convertEnabled, overConvert: overConvert)
+            .padding(.vertical, -zoneOutset)
     }
 
     private func drop(_ urls: [URL], convert: Bool) {
@@ -332,7 +335,7 @@ private struct IslandDropTarget: ViewModifier {
     }
 }
 
-/// The two targets shown over the right island while files are dragged over it.
+/// The two targets shown over those tiles while files are dragged over it.
 struct DropZones: View {
     let convertEnabled: Bool
     let overConvert: Bool
@@ -363,6 +366,8 @@ struct DropZones: View {
 }
 
 extension View {
-    /// Accepts files dropped anywhere on this view (the whole right island): shelf or convert.
-    func shelfDropTarget(_ shelf: ShelfModel) -> some View { modifier(IslandDropTarget(shelf: shelf)) }
+    /// Accepts files dropped anywhere on this view: shelf or convert.
+    func shelfDropTarget(_ shelf: ShelfModel, zoneOutset: CGFloat = 0) -> some View {
+        modifier(IslandDropTarget(shelf: shelf, zoneOutset: zoneOutset))
+    }
 }

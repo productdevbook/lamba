@@ -6,12 +6,24 @@ struct PomodoroPreset: Identifiable, Hashable {
     let title: String
     let settings: PomodoroSettings
 
-    static let all = [
-        PomodoroPreset(id: "short", title: "15 / 3", settings: PomodoroSettings(workMinutes: 15, shortBreakMinutes: 3, longBreakMinutes: 10)),
-        PomodoroPreset(id: "classic", title: "25 / 5", settings: PomodoroSettings()),
-        PomodoroPreset(id: "deep", title: "50 / 10", settings: PomodoroSettings(workMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20)),
-    ]
-    static let `default` = all[1]
+    static let customID = "custom"
+    static let `default` = PomodoroPreset(id: "classic", title: "25 / 5", settings: PomodoroSettings())
+
+    static var all: [PomodoroPreset] {
+        [
+            PomodoroPreset(id: "short", title: "15 / 3", settings: PomodoroSettings(workMinutes: 15, shortBreakMinutes: 3, longBreakMinutes: 10)),
+            .default,
+            PomodoroPreset(id: "deep", title: "50 / 10", settings: PomodoroSettings(workMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20)),
+            custom,
+        ]
+    }
+
+    /// Lengths chosen in Settings.
+    private static var custom: PomodoroPreset {
+        let work = Preferences.customWorkMinutes, rest = Preferences.customBreakMinutes
+        return PomodoroPreset(id: customID, title: "\(Int(work)) / \(Int(rest))",
+                              settings: PomodoroSettings(workMinutes: work, shortBreakMinutes: rest))
+    }
 
     // Presets are identified by id alone.
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
@@ -50,6 +62,7 @@ final class AppModel: ObservableObject {
     var openSettings: () -> Void = {}
     var openStatistics: () -> Void = {}
     var reimportDock: () -> Void = {}
+    var helperInstalled: () -> Void = {}
 
     private let light: LightController
     private let pomodoroController: PomodoroController
@@ -60,6 +73,9 @@ final class AppModel: ObservableObject {
     private let agents: AgentMonitor
     /// Bumped whenever new activity is recorded, so statistics views reload.
     @Published private(set) var activityRevision = 0
+    /// Today's progress towards the daily goal (`nil` when off), cached: it reads the whole log.
+    @Published private(set) var goalProgress: DailyGoal.Progress?
+    @Published private(set) var goalStreakDays = 0
 
     init(
         light: LightController,
@@ -79,13 +95,21 @@ final class AppModel: ObservableObject {
         self.installer = installer
         refresh()
         contexts.flash = { [weak self] color, times in self?.flash(color, times: times) }
-        activity.onRecord = { [weak self] in self?.activityRevision += 1 }
+        activity.onRecord = { [weak self] in
+            self?.activityRevision += 1
+            self?.refreshGoal()
+        }
+        refreshGoal()
+        NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.refreshGoal()
+        }
         // Settings toggles must act on a running keyboard effect. Later, and without publishing:
         // the notification can arrive in the middle of a view update.
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self else { return }
                 KeyboardLight.shared.mood = self.keyboardMood
+                if Preferences.dailyGoalSessions != self.goalProgress?.goal ?? 0 { self.refreshGoal() }
             }
         }
     }
@@ -176,11 +200,32 @@ final class AppModel: ObservableObject {
         do {
             try installer.install()
             light.helperInstalled()
+            helperInstalled()
         } catch HelperInstaller.Failure.cancelled {
         } catch {
             Alerts.show(L10n.installFailed, detail: "\(error)")
         }
     }
+
+    // MARK: Daily goal
+
+    private func refreshGoal() {
+        let status = activity.goalStatus(goal: Preferences.dailyGoalSessions)
+        goalProgress = status?.progress
+        goalStreakDays = status?.streakDays ?? 0
+    }
+
+    /// Call after a completed session was logged. Flashes once more when it reached the goal, late
+    /// enough for the phase change's flash to have finished.
+    func celebrateGoal(sessionEnd: Date) {
+        guard let goalProgress,
+              DailyGoal.justReached(completedToday: goalProgress.completed, goal: goalProgress.goal, sessionEnd: sessionEnd) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.goalFlashDelay) { [weak self] in
+            self?.flash(.green, times: 3)
+        }
+    }
+
+    private static let goalFlashDelay: TimeInterval = 5
 
     // MARK: Statistics
 
@@ -226,8 +271,8 @@ final class AppModel: ObservableObject {
         light.restoreSystemControl()
         do {
             try installer.uninstall()
-            removeClaudeConnections()
-            NSApp.terminate(nil)
+            pomodoroController.stop(restoreLight: false) // quitting alone would keep it for next time
+            removeClaudeConnections { NSApp.terminate(nil) }
         } catch HelperInstaller.Failure.cancelled {
         } catch {
             Alerts.show(L10n.uninstallFailed, detail: "\(error)")
@@ -235,9 +280,14 @@ final class AppModel: ObservableObject {
     }
 
     /// Hooks and MCP entries would keep calling the removed `lamba` command.
-    private func removeClaudeConnections() {
+    private func removeClaudeConnections(completion: @escaping () -> Void) {
         for remove in [{ try ClaudeHooks.uninstall() }, { try ClaudeConnections.disconnectDesktop() }] {
             do { try remove() } catch { Alerts.show(L10n.uninstallFailed, detail: error.localizedDescription) }
+        }
+        // Claude Code's entry is removed by `claude` itself, off the main thread.
+        ClaudeConnections.disconnectClaudeCode { result in
+            if case let .failure(error) = result { Alerts.show(L10n.uninstallFailed, detail: error.localizedDescription) }
+            completion()
         }
     }
 }

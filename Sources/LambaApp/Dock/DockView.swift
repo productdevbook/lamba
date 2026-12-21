@@ -352,7 +352,12 @@ private struct LambaTile: View {
         .onTapGesture(perform: toggle)
         .accessibilityButton(L10n.appName, action: toggle)
         .contextMenu { LambaMenu(model: model) }
-        .help(L10n.dockLambaHelp)
+        .help(help)
+    }
+
+    private var help: String {
+        guard let pomodoro = model.pomodoro, pomodoro.isWaiting == true else { return L10n.dockLambaHelp }
+        return L10n.resumeTitle(pomodoro)
     }
 
     private func toggle() { model.togglePomodoro() }
@@ -364,7 +369,7 @@ struct LambaMenu: View {
 
     var body: some View {
         if let pomodoro = model.pomodoro {
-            Button(pomodoro.isPaused ? L10n.pomodoroResume : L10n.pomodoroPause, action: model.togglePomodoro)
+            Button(pomodoro.isPaused ? L10n.resumeTitle(pomodoro) : L10n.pomodoroPause, action: model.togglePomodoro)
             Button(L10n.pomodoroSkip, action: model.skipPomodoro)
             Button(L10n.pomodoroStop, action: model.stopPomodoro)
         } else {
@@ -492,7 +497,7 @@ struct DockRootView: View {
     var body: some View {
         switch layout.style {
         case .islands: IslandsDockView(dock: dock, model: model, layout: layout, contexts: contexts, shelf: shelf, toggles: toggles, meetings: meetings, nowPlaying: nowPlaying)
-        case .strip: StripDockView(dock: dock, model: model, layout: layout, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
+        case .strip: StripDockView(dock: dock, model: model, layout: layout, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts, shelf: shelf, toggles: toggles)
         case .classic: ClassicDockView(dock: dock, layout: layout, model: model, contexts: contexts)
         }
     }

@@ -1,35 +1,50 @@
 import AppKit
 import IOKit.pwr_mgt
+import LambaCore
 
-/// Runs a one-line AppleScript on the calling thread. Returns the result, or nil on failure.
-/// Apple Events to System Events ask the user for permission the first time.
-private func runAppleScript(_ source: String) -> NSAppleEventDescriptor? {
-    var error: NSDictionary?
-    guard let script = NSAppleScript(source: source) else { return nil }
-    let result = script.executeAndReturnError(&error)
-    return error == nil ? result : nil
-}
+// AppleScript runs in `osascript` off the main thread, never in `NSAppleScript`: waiting for the
+// reply there spins the run loop, and when that happens inside a SwiftUI view update, layout
+// re-enters itself and AttributeGraph aborts the app.
 
-/// macOS light/dark appearance.
+/// macOS light/dark appearance. Main thread only.
 enum SystemAppearance {
+    private static let queue = DispatchQueue(label: "dev.hamur.lamba.appearance", qos: .userInitiated)
+    /// What the changes still on the way will leave behind, so reads don't see the old state.
+    private static var pending: (dark: Bool, automatic: Bool?)?
+    private static var pendingCount = 0
+
     static var isDark: Bool {
-        UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+        pending?.dark ?? (UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
     }
 
     /// Switches the system appearance (Apple Events to System Events; asks for permission once).
-    static func setDark(_ dark: Bool) {
-        guard dark != isDark else { return }
-        _ = runAppleScript("tell application \"System Events\" to tell appearance preferences to set dark mode to \(dark)")
+    /// Setting the mode turns "Auto" off; `restoringAutomatic` turns it back on afterwards.
+    static func setDark(_ dark: Bool, restoringAutomatic: Bool = false) {
+        let changes = dark != isDark
+        guard changes || restoringAutomatic else { return }
+        pending = (dark, restoringAutomatic ? true : false)
+        pendingCount += 1
+        queue.async {
+            if changes {
+                OSAScript.run("tell application \"System Events\" to tell appearance preferences to set dark mode to \(dark)")
+            }
+            DispatchQueue.main.async {
+                if restoringAutomatic { setSwitchesAutomatically(true) }
+                pendingCount -= 1
+                if pendingCount == 0 { pending = nil }
+            }
+        }
     }
 
     /// Appearance "Auto" (light by day, dark at night). No public API: SkyLight, looked up at
     /// runtime. `nil` or nothing happens if a later macOS drops it.
     static var switchesAutomatically: Bool? {
+        if let automatic = pending?.automatic { return automatic }
         typealias Get = @convention(c) () -> Bool
         return skyLight("SLSGetAppearanceThemeSwitchesAutomatically").map { unsafeBitCast($0, to: Get.self)() }
     }
 
-    static func setSwitchesAutomatically(_ automatic: Bool) {
+    private static func setSwitchesAutomatically(_ automatic: Bool) {
         typealias Set = @convention(c) (Bool) -> Void
         guard let symbol = skyLight("SLSSetAppearanceThemeSwitchesAutomatically") else { return }
         unsafeBitCast(symbol, to: Set.self)(automatic)
@@ -111,25 +126,33 @@ enum ShortcutsRunner {
 /// Microphone input volume. "Muted" means input volume 0; the previous level is restored on unmute.
 enum Microphone {
     private static let savedKey = "microphoneVolumeBeforeMute"
+    /// Serial, so a read asked for after a change sees it.
+    private static let queue = DispatchQueue(label: "dev.hamur.lamba.microphone", qos: .userInitiated)
 
+    /// Blocking.
     private static var inputVolume: Int? {
-        // Devices without a volume control answer "missing value", which reads as 0.
-        guard let value = runAppleScript("input volume of (get volume settings)"), value.descriptorType != typeType else { return nil }
-        return Int(value.int32Value)
+        OSAScript.output("input volume of (get volume settings)").flatMap(InputVolume.parse)
     }
 
-    /// `nil` when the input has no volume to mute.
-    static var isMuted: Bool? { inputVolume.map { $0 == 0 } }
+    /// Passes `nil` when the input has no volume to mute. Calls back on the main thread.
+    static func readMuted(_ completion: @escaping (Bool?) -> Void) {
+        queue.async {
+            let muted = inputVolume.map { $0 == 0 }
+            DispatchQueue.main.async { completion(muted) }
+        }
+    }
 
     static func setMuted(_ muted: Bool) {
-        if muted {
-            if let volume = inputVolume, volume > 0 {
-                UserDefaults.standard.set(volume, forKey: savedKey)
+        queue.async {
+            if muted {
+                if let volume = inputVolume, volume > 0 {
+                    UserDefaults.standard.set(volume, forKey: savedKey)
+                }
+                OSAScript.run("set volume input volume 0")
+            } else {
+                let saved = UserDefaults.standard.integer(forKey: savedKey)
+                OSAScript.run("set volume input volume \(InputVolume.restored(saved: saved))")
             }
-            _ = runAppleScript("set volume input volume 0")
-        } else {
-            let saved = UserDefaults.standard.integer(forKey: savedKey)
-            _ = runAppleScript("set volume input volume \(saved > 0 ? min(saved, 100) : 75)")
         }
     }
 }

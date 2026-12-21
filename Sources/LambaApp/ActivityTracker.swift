@@ -49,6 +49,15 @@ final class ActivityTracker {
         return ActivityReport(records: records, dayCount: days)
     }
 
+    /// Today's progress towards `goal` and the days in a row that met it, read from one load of the log.
+    func goalStatus(goal: Int, now: Date = Date()) -> (progress: DailyGoal.Progress, streakDays: Int)? {
+        guard goal > 0 else { return nil }
+        let records = store.load()
+        let today = ActivityReport(records: records, dayCount: 1, now: now)
+        guard let progress = DailyGoal.progress(report: today, goal: goal) else { return nil }
+        return (progress, DailyGoal.streak(records: records, goal: goal, today: now))
+    }
+
     func clearHistory() {
         store.removeAll()
         onRecord?()

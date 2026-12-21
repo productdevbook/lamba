@@ -87,14 +87,18 @@ private struct FocusCard: View {
     @ObservedObject var model: AppModel
     /// Shared with Settings › General, so the last choice becomes the default.
     @AppStorage(Preferences.Key.defaultPresetID) private var presetID = PomodoroPreset.default.id
+    /// Read only so the custom chip redraws when Settings changes its lengths.
+    @AppStorage(Preferences.Key.customWorkMinutes) private var customWork = 45.0
+    @AppStorage(Preferences.Key.customBreakMinutes) private var customBreak = 10.0
 
     var body: some View {
         HStack(spacing: 14) {
             dial
             VStack(alignment: .leading, spacing: 8) {
                 if let snapshot = model.pomodoro { running(snapshot) } else { idle }
+                if let progress = model.goalProgress { GoalLine(progress: progress) }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
         .background(Card(tint: model.pomodoro.map { Theme.color(for: $0.phase) }))
@@ -121,7 +125,7 @@ private struct FocusCard: View {
     private var idle: some View {
         Group {
             Text(L10n.pomodoroSection).font(.system(size: 13, weight: .semibold))
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 ForEach(PomodoroPreset.all) { preset in
                     Chip(title: preset.title, isSelected: presetID == preset.id) { presetID = preset.id }
                 }
@@ -141,11 +145,13 @@ private struct FocusCard: View {
     @ViewBuilder
     private func running(_ snapshot: PomodoroSnapshot) -> some View {
         let sessions = model.pomodoroSettings?.sessionsBeforeLongBreak ?? 4
-        Text(snapshot.isPaused ? L10n.paused : L10n.phaseName(snapshot.phase))
+        Text(snapshot.isPaused && snapshot.isWaiting != true ? L10n.paused : L10n.phaseName(snapshot.phase))
             .font(.system(size: 13, weight: .semibold))
         SessionDots(completed: completedDots(snapshot, of: sessions), total: sessions, color: Theme.color(for: snapshot.phase))
         HStack(spacing: 6) {
-            if snapshot.isPaused {
+            if snapshot.isWaiting == true {
+                startPhaseButton(snapshot)
+            } else if snapshot.isPaused {
                 IconButton(symbol: "play.fill", help: L10n.pomodoroResume, tint: Theme.color(for: snapshot.phase), action: model.resumePomodoro)
             } else {
                 IconButton(symbol: "pause.fill", help: L10n.pomodoroPause, action: model.pausePomodoro)
@@ -155,10 +161,50 @@ private struct FocusCard: View {
         }
     }
 
+    private func startPhaseButton(_ snapshot: PomodoroSnapshot) -> some View {
+        Button(action: model.resumePomodoro) {
+            Label(L10n.resumeTitle(snapshot), systemImage: "play.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Theme.color(for: snapshot.phase)))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75) // "Odaklanmaya başla" is long
+        }
+        .buttonStyle(PressableStyle())
+    }
+
     /// The long break follows a full set, so it shows every dot filled rather than none.
     private func completedDots(_ snapshot: PomodoroSnapshot, of sessions: Int) -> Int {
         let remainder = snapshot.completedWorkSessions % sessions
         return snapshot.phase == .longBreak && remainder == 0 ? sessions : remainder
+    }
+}
+
+/// "3 of 8 today" over a thin bar.
+private struct GoalLine: View {
+    let progress: DailyGoal.Progress
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(L10n.goalToday(progress.completed, progress.goal))
+                .font(.system(size: 10.5).monospacedDigit())
+                .foregroundStyle(.secondary)
+            bar
+        }
+    }
+
+    private var bar: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.1))
+                Capsule()
+                    .fill(progress.isMet ? Theme.green : Theme.orange)
+                    .frame(width: geometry.size.width * progress.fraction)
+            }
+        }
+        .frame(height: 3)
     }
 }
 
@@ -460,7 +506,9 @@ private struct Chip: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 10.5, weight: .medium, design: .rounded).monospacedDigit())
-                .padding(.horizontal, 8)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8) // four chips share the card, "180 / 60" included
+                .padding(.horizontal, 6)
                 .padding(.vertical, 4)
                 .background(Capsule().fill(isSelected ? Color.accentColor.opacity(0.18) : Theme.cardBackground))
                 .overlay(Capsule().stroke(isSelected ? Color.accentColor.opacity(0.8) : .clear, lineWidth: 1))

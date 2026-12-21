@@ -15,13 +15,29 @@ final class DockAppListTests: XCTestCase {
         XCTAssertEqual(DockAppList.moving("b", by: -1, in: ["a", "b"], fixed: "finder"), ["b", "a"])
     }
 
-    func testGlobalPinsGoToUneditedContextsOnly() {
+    func testGlobalPinsReplaceASharedList() {
+        let work = DockContext(name: "W", color: .blue, appPaths: ["a", "old"])
+        let personal = DockContext(name: "P", color: .pink, appPaths: ["a", "old"])
+        XCTAssertEqual(DockAppList.adopting(["a", "b"], into: [work, personal]).map(\.appPaths), [["a", "b"], ["a", "b"]])
+        XCTAssertTrue(DockAppList.adopting(["a", "old"], into: [work, personal]).isEmpty)
+    }
+
+    func testGlobalPinsJoinDifferingListsWithoutDroppingApps() {
+        let work = DockContext(name: "W", color: .blue, appPaths: ["a", "w"])
+        let personal = DockContext(name: "P", color: .pink, appPaths: ["b"])
+        XCTAssertEqual(DockAppList.adopting(["a", "b"], into: [work, personal]).map(\.appPaths), [["a", "b", "w"], ["a", "b"]])
+    }
+
+    func testDockEditsStayEverywhereWhileContextsShareOneList() {
         let work = DockContext(name: "W", color: .blue, appPaths: ["a"])
         var personal = DockContext(name: "P", color: .pink, appPaths: ["a"])
-        XCTAssertEqual(DockAppList.adopting(["a", "b"], into: [work, personal]).map(\.appPaths), [["a", "b"], ["a", "b"]])
-        XCTAssertTrue(DockAppList.adopting(["a"], into: [work, personal]).isEmpty)
+        func edit(everywhere: Bool) -> [[String]] {
+            DockAppList.editing([work, personal], active: work.id, everywhereIfShared: everywhere) { $0 + ["b"] }.map(\.appPaths)
+        }
+        XCTAssertEqual(edit(everywhere: true), [["a", "b"], ["a", "b"]])
+        XCTAssertEqual(edit(everywhere: false), [["a", "b"]])
         personal.appPaths = ["c"]
-        XCTAssertTrue(DockAppList.adopting(["a", "b"], into: [work, personal]).isEmpty)
+        XCTAssertEqual(edit(everywhere: true), [["a", "b"]])
     }
 
     func testWindowFilterSkipsOnlyTheHiddenPlaceholder() {
