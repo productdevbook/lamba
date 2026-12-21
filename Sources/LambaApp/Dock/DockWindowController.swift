@@ -8,7 +8,7 @@ import SwiftUI
 /// It only takes mouse events while the pointer is over the bar, so the rest stays click-through.
 final class DockWindowController {
     private let model: AppModel
-    private let dock = DockModel()
+    private let dock: DockModel
     private let layout = DockLayout()
     private let meetings = MeetingMonitor()
     private let nowPlaying = NowPlayingMonitor()
@@ -21,6 +21,7 @@ final class DockWindowController {
 
     init(model: AppModel) {
         self.model = model
+        dock = DockModel(contexts: model.contexts)
         meetings.onStartingSoon = { [weak model] in model?.flash(.orange, times: 3) }
         // Settings may have been left applied by a crash; put the system Dock back first.
         if !Preferences.dockEnabled || !Preferences.hideAppleDock { AppleDock.restore() }
@@ -152,15 +153,17 @@ final class DockWindowController {
         let point = NSEvent.mouseLocation
         let local = NSPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)
         var area = layout.barFrame
+        var isOnAccessory = false
         if layout.style == .classic {
             // Slack for magnified growth, and the label space above while hovering.
             area = area.insetBy(dx: -layout.iconSize, dy: 0)
-            if layout.pointerX != nil { area.size.height = panel.frame.height - area.minY }
+            if layout.pointerX != nil { area.size.height = panel.frame.height - ClassicMetrics.accessoryHeight - area.minY }
+            isOnAccessory = layout.accessoryFrame.contains(local)
         }
-        let isInside = area.contains(local)
+        let isOnBar = area.contains(local)
 
-        panel.ignoresMouseEvents = !isInside
-        let pointerX: CGFloat? = isInside ? local.x : nil
+        panel.ignoresMouseEvents = !(isOnBar || isOnAccessory)
+        let pointerX: CGFloat? = isOnBar ? local.x : nil
         if layout.pointerX != pointerX { layout.pointerX = pointerX }
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import LambaCore
 import SwiftUI
 
@@ -7,6 +8,19 @@ enum StripMetrics {
     static let bottomMargin: CGFloat = 10
     static let icon: CGFloat = 34
     static let inset: CGFloat = 8
+}
+
+/// An app section that shrinks its icons when the screen can't fit them at full size.
+struct ShrinkToFit<Content: View>: View {
+    /// Icon sizes to try, largest first; the last one is used if none fit.
+    let sizes: [CGFloat]
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(sizes, id: \.self) { content($0) }
+        }
+    }
 }
 
 /// The "strip" Dock: one long floating bar made of modules instead of a row of equal icons.
@@ -18,6 +32,7 @@ struct StripDockView: View {
     @ObservedObject var layout: DockLayout
     let meetings: MeetingMonitor
     let nowPlaying: NowPlayingMonitor
+    @ObservedObject var contexts: ContextEngine
 
     @State private var launching: Set<String> = []
     @AppStorage(Preferences.Key.dockDownloads) private var showDownloads = true
@@ -36,7 +51,7 @@ struct StripDockView: View {
     var body: some View {
         HStack(spacing: 6) {
             LambaModule(model: model)
-            LiveCapsules(model: model, meetings: meetings, nowPlaying: nowPlaying)
+            LiveCapsules(model: model, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
             ModuleDivider()
             apps
             ModuleDivider()
@@ -56,6 +71,8 @@ struct StripDockView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: activeStates)
         .animation(.easeOut(duration: 0.2), value: slotIDs)
+        .animation(.spring(response: 0.38, dampingFraction: 0.85), value: contexts.lastSwitch)
+        .animation(.easeInOut(duration: 0.3), value: contexts.current?.id)
         .onPreferenceChange(ChipFrames.self) { chipFrames = $0 }
         .onChange(of: runningPaths) { running in
             launching.subtract(running)
@@ -71,18 +88,24 @@ struct StripDockView: View {
     /// notification; the Lamba module, capsules and status stay. Same size, no jump.
     private var apps: some View {
         let isAnnouncing = model.announcement != nil
-        return HStack(spacing: 6) {
-            ForEach(dock.pinned) { chip(for: $0) }
-            if !dock.others.isEmpty {
-                ModuleDivider()
-                ForEach(dock.others) { chip(for: $0) }
-            }
-        }
+        return ShrinkToFit(sizes: [StripMetrics.icon, 28, 22, 16]) { chips(iconSize: $0) }
         .opacity(isAnnouncing ? 0 : 1)
         .scaleEffect(isAnnouncing ? 0.96 : 1)
         .allowsHitTesting(!isAnnouncing)
         .overlay { banner }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.announcement?.id)
+        // Sized last, so the other modules keep their full width.
+        .layoutPriority(-1)
+    }
+
+    private func chips(iconSize: CGFloat) -> some View {
+        HStack(spacing: iconSize < 28 ? 2 : 6) {
+            ForEach(dock.pinned) { chip(for: $0, iconSize: iconSize) }
+            if !dock.others.isEmpty {
+                ModuleDivider()
+                ForEach(dock.others) { chip(for: $0, iconSize: iconSize) }
+            }
+        }
     }
 
     @ViewBuilder
@@ -96,9 +119,10 @@ struct StripDockView: View {
         }
     }
 
-    private func chip(for item: DockItem) -> some View {
+    private func chip(for item: DockItem, iconSize: CGFloat) -> some View {
         AppChip(
             item: item,
+            iconSize: iconSize,
             isLaunching: launching.contains(item.path),
             dock: dock,
             open: {
@@ -130,6 +154,7 @@ struct StripDockView: View {
         return ZStack {
             VisualEffect().clipShape(shape)
             shape.fill(Color.black.opacity(0.25))
+            if let tint = contexts.dockTint { shape.fill(tint.opacity(0.14)) }
             // A soft wash of the LED color from the left, where the Lamba module sits.
             shape.fill(LinearGradient(colors: [ledColor.opacity(0.22), .clear], startPoint: .leading, endPoint: .init(x: 0.45, y: 0.5)))
             shape.strokeBorder(
@@ -242,6 +267,7 @@ struct LambaModule: View {
 /// An app icon; the active app sits on a soft pill.
 struct AppChip: View {
     let item: DockItem
+    let iconSize: CGFloat
     let isLaunching: Bool
     @ObservedObject var dock: DockModel
     let open: () -> Void
@@ -253,9 +279,9 @@ struct AppChip: View {
         Image(nsImage: item.icon)
             .resizable()
             .interpolation(.high)
-            .frame(width: StripMetrics.icon, height: StripMetrics.icon)
+            .frame(width: iconSize, height: iconSize)
             .opacity(isLaunching && pulse ? 0.45 : 1)
-            .padding(.horizontal, 3)
+            .padding(.horizontal, iconSize < 28 ? 1 : 3)
         .frame(maxHeight: .infinity)
         .background(Capsule(style: .continuous).fill(Color.white.opacity(background)))
         .overlay(alignment: .bottom) { indicator }
@@ -269,6 +295,7 @@ struct AppChip: View {
         .onChange(of: isLaunching) { launching in
             withAnimation(launching ? .easeInOut(duration: 0.45).repeatForever() : .default) { pulse = launching }
         }
+        .accessibilityButton(item.name, action: open)
     }
 
     private var background: Double {
@@ -305,7 +332,7 @@ struct StatusModule: View {
                 Capsule().fill(Color.white.opacity(0.14)).frame(width: 1, height: 20)
             }
             TimelineView(.periodic(from: .now, by: 15)) { context in
-                Text(context.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute().locale(L10n.locale)))
+                Text(context.date.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
             }
         }
@@ -421,6 +448,7 @@ struct TrashChip: View {
                 FileDrop.load(providers, completion: DockModel.moveToTrash)
                 return true
             }
+            .accessibilityButton(L10n.dockTrash, action: DockModel.openTrash)
             .help(L10n.dockTrash)
     }
 }

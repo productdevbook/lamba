@@ -14,6 +14,11 @@ enum DockStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum ClassicMetrics {
+    /// Room at the top of the classic window for the Claude row, above magnified icons.
+    static let accessoryHeight: CGFloat = 48
+}
+
 final class DockLayout: ObservableObject {
     @Published var style: DockStyle = .strip
     @Published var iconSize: CGFloat = 48
@@ -28,12 +33,14 @@ final class DockLayout: ObservableObject {
     var barHeight: CGFloat { iconSize + padding * 2 }
     /// The bar's frame in window coordinates (origin bottom-left), reported by the view.
     var barFrame: CGRect = .zero
+    /// The classic style's row above the bar, in the same coordinates; empty while it has nothing to show.
+    var accessoryFrame: CGRect = .zero
 
-    /// Room above the bar for magnified icons and the name label.
+    /// Room above the bar for magnified icons and the name label (classic: and the accessory row).
     var windowHeight: CGFloat {
         switch style {
         case .strip, .islands: return StripMetrics.height + StripMetrics.bottomMargin + 40
-        case .classic: return iconSize * max(magnification, 1) + padding * 2 + 34
+        case .classic: return iconSize * max(magnification, 1) + padding * 2 + 34 + ClassicMetrics.accessoryHeight
         }
     }
 
@@ -86,6 +93,7 @@ struct ClassicDockView: View {
     @ObservedObject var dock: DockModel
     @ObservedObject var layout: DockLayout
     @ObservedObject var model: AppModel
+    @ObservedObject var contexts: ContextEngine
 
     @State private var launching: Set<String> = []
 
@@ -103,6 +111,7 @@ struct ClassicDockView: View {
         .padding(.bottom, layout.padding)
         .background(alignment: .bottom) { bar.reportFrame(to: layout) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .overlay(alignment: .top) { accessory }
         .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.9), value: layout.pointerX)
         .animation(.easeOut(duration: 0.2), value: slots.map(\.id))
         .onChange(of: dock.others.map(\.isRunning) + dock.pinned.map(\.isRunning)) { _ in
@@ -111,10 +120,52 @@ struct ClassicDockView: View {
         }
     }
 
+    // MARK: Accessory row
+
+    private var hasAccessory: Bool {
+        AgentIcon.isNeeded(model) || model.permission != nil || model.announcement != nil || contexts.lastSwitch != nil
+    }
+
+    /// What the other styles show inside the bar: Claude, its requests and finishes, and Undo.
+    private var accessory: some View {
+        HStack(spacing: 6) { accessoryItems }
+            .frame(height: ClassicMetrics.accessoryHeight - 8)
+            .padding(hasAccessory ? 4 : 0)
+            .background { if hasAccessory { accessoryBackground } }
+            .reportFrame(to: layout, as: \.accessoryFrame)
+            .environment(\.colorScheme, .dark)
+    }
+
+    @ViewBuilder
+    private var accessoryItems: some View {
+        if AgentIcon.isNeeded(model) { AgentIcon(model: model) }
+        if let prompt = model.permission {
+            PermissionCapsule(prompt: prompt, answer: model.answerPermission, show: { model.showAgent() })
+                .padding(.trailing, 6)
+        }
+        if let session = model.announcement {
+            FinishedBanner(session: session) {
+                model.dismissAnnouncement()
+                model.showAgent(session)
+            }
+            .frame(width: 320)
+        }
+        ContextUndoCapsule(contexts: contexts)
+    }
+
+    private var accessoryBackground: some View {
+        let shape = Capsule(style: .continuous)
+        return ZStack {
+            VisualEffect().clipShape(shape)
+            shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+        }
+    }
+
     private var bar: some View {
         let shape = RoundedRectangle(cornerRadius: layout.iconSize * 0.36, style: .continuous)
         return VisualEffect()
             .clipShape(shape)
+            .overlay(shape.fill((contexts.dockTint ?? .clear).opacity(0.14)))
             .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             .overlay(alignment: .top) { glow.clipShape(shape) }
             .frame(height: layout.barHeight)
@@ -225,6 +276,7 @@ private struct AppTile: View {
                 return true
             }
             .contextMenu { AppMenu(item: item, dock: dock, open: open) }
+            .accessibilityButton(item.name, action: open)
             .onChange(of: isLaunching) { launching in
                 withAnimation(launching ? .easeInOut(duration: 0.35).repeatForever() : .easeOut(duration: 0.2)) {
                     bounce = launching
@@ -298,6 +350,7 @@ private struct LambaTile: View {
         .frame(width: size, height: size)
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
+        .accessibilityButton(L10n.appName, action: toggle)
         .contextMenu { LambaMenu(model: model) }
         .help(L10n.dockLambaHelp)
     }
@@ -333,6 +386,7 @@ struct LambaMenu: View {
         (.solid(.orange), L10n.orange),
         (.solid(.off), L10n.off),
         (.solid(.orangeBlinkSlow), L10n.modeTitle(.solid(.orangeBlinkSlow))),
+        (.solid(.orangeBlinkFast), L10n.modeTitle(.solid(.orangeBlinkFast))),
         (.pattern(.alternate), L10n.modeTitle(.pattern(.alternate))),
         (.solid(.system), L10n.automatic),
     ]
@@ -351,6 +405,7 @@ private struct TrashTile: View {
             .brightness(isTargeted ? 0.15 : 0)
             .contentShape(Rectangle())
             .onTapGesture(perform: DockModel.openTrash)
+            .accessibilityButton(L10n.dockTrash, action: DockModel.openTrash)
             .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
                 FileDrop.load(providers) { files in
                     DockModel.moveToTrash(files)
@@ -437,27 +492,27 @@ struct DockRootView: View {
     var body: some View {
         switch layout.style {
         case .islands: IslandsDockView(dock: dock, model: model, layout: layout, contexts: contexts, shelf: shelf, toggles: toggles, meetings: meetings, nowPlaying: nowPlaying)
-        case .strip: StripDockView(dock: dock, model: model, layout: layout, meetings: meetings, nowPlaying: nowPlaying)
-        case .classic: ClassicDockView(dock: dock, layout: layout, model: model)
+        case .strip: StripDockView(dock: dock, model: model, layout: layout, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
+        case .classic: ClassicDockView(dock: dock, layout: layout, model: model, contexts: contexts)
         }
     }
 }
 
 extension View {
     /// Stores this view's frame, converted to window coordinates (origin bottom-left), in the layout.
-    func reportFrame(to layout: DockLayout) -> some View {
+    func reportFrame(to layout: DockLayout, as keyPath: ReferenceWritableKeyPath<DockLayout, CGRect> = \.barFrame) -> some View {
         background(GeometryReader { proxy in
             let frame = proxy.frame(in: .global)
             Color.clear
-                .onAppear { layout.store(frame) }
-                .onChange(of: frame) { layout.store($0) }
+                .onAppear { layout.store(frame, in: keyPath) }
+                .onChange(of: frame) { layout.store($0, in: keyPath) }
         })
     }
 }
 
 extension DockLayout {
-    fileprivate func store(_ global: CGRect) {
-        barFrame = windowRect(global)
+    fileprivate func store(_ global: CGRect, in keyPath: ReferenceWritableKeyPath<DockLayout, CGRect>) {
+        self[keyPath: keyPath] = windowRect(global)
     }
 
     private func windowRect(_ global: CGRect) -> CGRect {

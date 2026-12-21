@@ -198,6 +198,8 @@
 "dock.style.stripFooter" = "A long floating bar: Lamba status and Pomodoro progress, apps, clock and battery.";
 "dock.tab" = "Dock";
 "dock.trash" = "Trash";
+"dockfix.switched" = "Switched to %@";
+"dockfix.undo" = "Undo";
 "downloads.empty" = "Nothing downloaded yet";
 "downloads.inProgress" = "Downloading…";
 "downloads.moveToTrash" = "Move to Trash";

@@ -10,6 +10,7 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HeaderView(model: model, contexts: model.contexts)
+            ContextUndoCapsule(contexts: model.contexts).frame(height: 40)
             FocusCard(model: model)
             if showsClaude { ClaudeCard(model: model) }
             LightRow(model: model)

@@ -198,6 +198,8 @@
 "dock.style.stripFooter" = "Eine lange, schwebende Leiste: Lamba-Status und Pomodoro-Fortschritt, Apps, Uhr und Akku.";
 "dock.tab" = "Dock";
 "dock.trash" = "Papierkorb";
+"dockfix.switched" = "Zu %@ gewechselt";
+"dockfix.undo" = "Rückgängig";
 "downloads.empty" = "Noch nichts heruntergeladen";
 "downloads.inProgress" = "Wird geladen …";
 "downloads.moveToTrash" = "In den Papierkorb legen";

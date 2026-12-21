@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import LambaCore
 
 struct DockItem: Identifiable, Equatable {
     let path: String
@@ -17,21 +18,23 @@ struct DockItem: Identifiable, Equatable {
     }
 }
 
-/// Pinned and running apps for the Lamba Dock, kept in sync with NSWorkspace.
+/// Pinned and running apps for the Lamba Dock, kept in sync with NSWorkspace. The pinned apps are
+/// the active context's, in every Dock style.
 final class DockModel: ObservableObject {
     @Published private(set) var pinned: [DockItem] = []
     @Published private(set) var others: [DockItem] = []
 
-    private var pinnedPaths: [String] {
-        didSet { Preferences.dockPinnedPaths = pinnedPaths }
-    }
-
+    private let contexts: ContextEngine
+    /// The active context, as last published by `contexts`.
+    private var context: DockContext?
+    private var contextObserver: AnyCancellable?
     private var icons: [String: NSImage] = [:]
     private var names: [String: String] = [:]
     private var observers: [NSObjectProtocol] = []
 
-    init() {
-        pinnedPaths = Preferences.dockPinnedPaths ?? AppleDock.pinnedAppPaths()
+    init(contexts: ContextEngine) {
+        self.contexts = contexts
+        adoptGlobalPins()
         let center = NSWorkspace.shared.notificationCenter
         for name in [
             NSWorkspace.didLaunchApplicationNotification,
@@ -42,7 +45,11 @@ final class DockModel: ObservableObject {
         ] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.refresh() })
         }
-        refresh()
+        // Publishes the current value right away, which fills the Dock.
+        contextObserver = contexts.$current.sink { [weak self] context in
+            self?.context = context
+            self?.refresh()
+        }
     }
 
     deinit {
@@ -65,29 +72,13 @@ final class DockModel: ObservableObject {
             )
         }
 
-        let newPinned = pinnedPaths.map { item($0, pinned: true) }
+        let pinnedPaths = DockAppList.unique(context?.appPaths ?? [])
         let pinnedSet = Set(pinnedPaths)
-        let newOthers = running.compactMap(\.bundleURL?.path)
-            .filter { !pinnedSet.contains($0) }
-            .map { item($0, pinned: false) }
+        let otherPaths = context?.showOtherRunningApps == false ? [] : DockAppList.unique(running.compactMap(\.bundleURL?.path))
+        let newPinned = pinnedPaths.map { item($0, pinned: true) }
+        let newOthers = otherPaths.filter { !pinnedSet.contains($0) }.map { item($0, pinned: false) }
         if newPinned != pinned { pinned = newPinned }
         if newOthers != others { others = newOthers }
-    }
-
-    /// The apps for an island: `paths` in order, then (optionally) every other running app.
-    ///
-    /// Derived from `pinned` and `others`, which are kept in sync with NSWorkspace, so it is cheap
-    /// enough to call while a view renders and always agrees with them.
-    func items(forPaths paths: [String], includeOtherRunning: Bool) -> [DockItem] {
-        let known = Dictionary((pinned + others).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        var result = paths.map { path in
-            known[path] ?? DockItem(path: path, name: name(for: path), icon: icon(for: path), isPinned: pinnedPaths.contains(path), isRunning: false, isActive: false)
-        }
-        if includeOtherRunning {
-            let listed = Set(paths)
-            result += (pinned + others).filter { $0.isRunning && !listed.contains($0.path) }
-        }
-        return result
     }
 
     // MARK: Actions
@@ -104,11 +95,11 @@ final class DockModel: ObservableObject {
     }
 
     func hide(_ item: DockItem) {
-        runningApp(item)?.hide()
+        runningApps(item).forEach { $0.hide() }
     }
 
     func quit(_ item: DockItem) {
-        runningApp(item)?.terminate()
+        runningApps(item).forEach { $0.terminate() }
     }
 
     func showInFinder(_ item: DockItem) {
@@ -116,29 +107,35 @@ final class DockModel: ObservableObject {
     }
 
     func pin(_ item: DockItem) {
-        guard !pinnedPaths.contains(item.path) else { return }
-        pinnedPaths.append(item.path)
-        refresh()
+        editApps { $0.contains(item.path) ? $0 : $0 + [item.path] }
     }
 
     func unpin(_ item: DockItem) {
         guard item.path != AppleDock.finderPath else { return }
-        pinnedPaths.removeAll { $0 == item.path }
-        refresh()
+        editApps { $0.filter { $0 != item.path } }
     }
 
     func move(_ item: DockItem, by offset: Int) {
-        guard let index = pinnedPaths.firstIndex(of: item.path) else { return }
-        let target = index + offset
-        // Finder stays first, like in the system Dock.
-        guard target >= 1, target < pinnedPaths.count, index >= 1 else { return }
-        pinnedPaths.swapAt(index, target)
-        refresh()
+        editApps { DockAppList.moving(item.path, by: offset, in: $0, fixed: AppleDock.finderPath) }
     }
 
     func reimportFromAppleDock() {
-        pinnedPaths = AppleDock.pinnedAppPaths()
-        refresh()
+        editApps { _ in AppleDock.pinnedAppPaths() }
+    }
+
+    private func editApps(_ change: ([String]) -> [String]) {
+        guard var context = contexts.current else { return }
+        context.appPaths = change(context.appPaths)
+        contexts.update(context)
+    }
+
+    /// Edits made in the strip or classic style went to a global list; move them over once.
+    private func adoptGlobalPins() {
+        guard let pins = Preferences.dockPinnedPaths else { return }
+        if Preferences.dockStyle != DockStyle.islands.rawValue {
+            DockAppList.adopting(pins, into: contexts.contexts).forEach(contexts.update)
+        }
+        Preferences.dockPinnedPaths = nil
     }
 
     static func moveToTrash(_ files: [URL]) {
@@ -151,8 +148,9 @@ final class DockModel: ObservableObject {
         NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
     }
 
-    private func runningApp(_ item: DockItem) -> NSRunningApplication? {
-        NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == item.path }
+    /// Every instance of the app (`open -n` starts more than one).
+    private func runningApps(_ item: DockItem) -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.path == item.path }
     }
 
     private func name(for path: String) -> String {

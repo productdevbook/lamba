@@ -2,39 +2,60 @@ import AppKit
 import LambaCore
 import SwiftUI
 
+extension L10n {
+    static func contextSwitched(_ name: String) -> String { format("dockfix.switched", name) }
+    static let contextUndo = tr("dockfix.undo")
+}
+
+extension View {
+    /// Presents a tappable image or shape to VoiceOver as one named button.
+    func accessibilityButton(_ label: String, action: @escaping () -> Void) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(label)
+            .accessibilityAction(.default, action)
+    }
+}
+
 /// Capsules that appear in the strip only while something is happening:
 /// a coding agent's status, an upcoming meeting, and the song that is playing.
 struct LiveCapsules: View {
     @ObservedObject var model: AppModel
     @ObservedObject var meetings: MeetingMonitor
     @ObservedObject var nowPlaying: NowPlayingMonitor
+    let contexts: ContextEngine
 
     var body: some View {
-        if model.permission == nil, model.agent != nil || !model.agentSessions.isEmpty || !model.remoteMachines.isEmpty {
+        if AgentIcon.isNeeded(model) {
             AgentIcon(model: model).transition(Self.transition)
         }
-        LiveItems(model: model, meetings: meetings, nowPlaying: nowPlaying)
+        LiveItems(model: model, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
     }
 
     static let transition = AnyTransition.scale(scale: 0.6).combined(with: .opacity)
 }
 
-/// The capsules without the agent icon: a permission prompt, the next meeting, the playing song.
+/// The capsules without the agent icon: a permission prompt, a context switch to undo, the next
+/// meeting, the playing song.
 /// The strip puts them after the agent icon; the islands Dock gives the icon its own island and
 /// shows these in a "live" island only while there is something to show.
 struct LiveItems: View {
     @ObservedObject var model: AppModel
     @ObservedObject var meetings: MeetingMonitor
     @ObservedObject var nowPlaying: NowPlayingMonitor
+    @ObservedObject var contexts: ContextEngine
 
     /// Whether any capsule would be shown, so a host can drop its container when empty.
-    static func hasContent(model: AppModel, meetings: MeetingMonitor, nowPlaying: NowPlayingMonitor) -> Bool {
-        model.permission != nil || meetings.meeting != nil || nowPlaying.track != nil
+    static func hasContent(model: AppModel, meetings: MeetingMonitor, nowPlaying: NowPlayingMonitor, contexts: ContextEngine) -> Bool {
+        model.permission != nil || contexts.lastSwitch != nil || meetings.meeting != nil || nowPlaying.track != nil
     }
 
     var body: some View {
         if let prompt = model.permission {
             PermissionCapsule(prompt: prompt, answer: model.answerPermission, show: { model.showAgent() }).transition(LiveCapsules.transition)
+        }
+        if contexts.lastSwitch != nil {
+            ContextUndoCapsule(contexts: contexts).transition(LiveCapsules.transition)
         }
         if let meeting = meetings.meeting {
             MeetingCapsule(meeting: meeting, join: meetings.join).transition(LiveCapsules.transition)
@@ -87,6 +108,11 @@ struct AgentIcon: View {
 
     static let claude = Color(red: 0.85, green: 0.47, blue: 0.34)
 
+    /// Whether there is anything to show. A permission prompt takes the icon's place.
+    static func isNeeded(_ model: AppModel) -> Bool {
+        model.permission == nil && (model.agent != nil || !model.agentSessions.isEmpty || !model.remoteMachines.isEmpty)
+    }
+
     var body: some View {
         symbol
             .frame(width: 40, height: 40)
@@ -94,14 +120,17 @@ struct AgentIcon: View {
             .frame(maxHeight: .infinity)
             .contentShape(Circle())
             .modifier(AnchorReader(frame: $frame))
-            .onTapGesture {
-                DockPopover.shared.toggle(id: "agents", anchor: frame) {
-                    AgentOverview(model: model) { session in
-                        DockPopover.shared.close()
-                        model.showAgent(session)
-                    }
-                }
+            .onTapGesture(perform: showSessions)
+            .accessibilityButton(L10n.agentSession, action: showSessions)
+    }
+
+    private func showSessions() {
+        DockPopover.shared.toggle(id: "agents", anchor: frame) {
+            AgentOverview(model: model) { session in
+                DockPopover.shared.close()
+                model.showAgent(session)
             }
+        }
     }
 
     private var tint: Color {
@@ -172,7 +201,18 @@ private struct AgentOverview: View {
         return result
     }
 
+    /// A machine without sessions still takes about a row.
+    private var isLong: Bool {
+        machines.reduce(0) { $0 + max($1.sessions.count, 1) } > 8
+    }
+
     var body: some View {
+        list
+            .scrolls(if: isLong)
+            .frame(width: 330)
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(machines) { machine in
                 VStack(alignment: .leading, spacing: 2) {
@@ -203,7 +243,7 @@ private struct AgentOverview: View {
             }
         }
         .padding(10)
-        .frame(width: 330)
+        .frame(width: 330, alignment: .leading)
     }
 }
 
@@ -345,8 +385,38 @@ private struct RoundButton: View {
             .contentShape(Circle())
             .onHover { isHovered = $0 }
             .onTapGesture(perform: action)
+            .accessibilityButton(help, action: action)
             .help(help)
             .animation(.easeOut(duration: 0.12), value: isHovered)
+    }
+}
+
+// MARK: - Context switch
+
+/// "Switched to Presenting · Undo", for the few seconds a context switch can be undone.
+struct ContextUndoCapsule: View {
+    @ObservedObject var contexts: ContextEngine
+
+    var body: some View {
+        if let last = contexts.lastSwitch, let context = contexts.contexts.first(where: { $0.id == last.to }) {
+            HStack(spacing: 9) {
+                Circle().fill(Color(nsColor: context.color.color)).frame(width: 8, height: 8)
+                TwoLines(title: L10n.contextSwitched(context.name), subtitle: last.reason ?? "", maxWidth: 170)
+                undoButton
+            }
+            .modifier(CapsuleBackground(tint: Color(nsColor: context.color.color), opacity: 0.14))
+        }
+    }
+
+    private var undoButton: some View {
+        Text(L10n.contextUndo)
+            .font(.system(size: 11.5, weight: .semibold))
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(Capsule().fill(Color.primary.opacity(0.14)))
+            .contentShape(Capsule())
+            .onTapGesture(perform: contexts.undoLastSwitch)
+            .accessibilityButton(L10n.contextUndo, action: contexts.undoLastSwitch)
     }
 }
 

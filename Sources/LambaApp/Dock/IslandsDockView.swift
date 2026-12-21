@@ -10,6 +10,14 @@ extension L10n {
     static let islandDevices = tr("islands.devices")
 }
 
+extension ContextEngine {
+    /// The context color to wash the Dock with, if the current context asks for it.
+    var dockTint: Color? {
+        guard let current, current.look.tintDock else { return nil }
+        return Color(nsColor: current.color.color)
+    }
+}
+
 enum IslandMetrics {
     static let height: CGFloat = 52
     static let radius: CGFloat = 16
@@ -49,23 +57,19 @@ struct IslandsDockView: View {
         return tileFrames.first { $0.value.minX <= x && x <= $0.value.maxX }?.key
     }
 
-    private var tint: Color? {
-        guard let context = contexts.current, context.look.tintDock else { return nil }
-        return Color(nsColor: context.color.color)
-    }
+    private var tint: Color? { contexts.dockTint }
+    private var appItems: [DockItem] { dock.pinned + dock.others }
 
-    /// The current context's apps; without a context, the plain pinned and running apps.
-    private var appItems: [DockItem] {
-        guard let context = contexts.current else { return dock.pinned + dock.others }
-        return dock.items(forPaths: context.appPaths, includeOtherRunning: context.showOtherRunningApps)
+    private var hasLiveItems: Bool {
+        LiveItems.hasContent(model: model, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
     }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: IslandMetrics.gap) {
             ClockPill(model: model)
             AgentBubble(model: model)
-            if LiveItems.hasContent(model: model, meetings: meetings, nowPlaying: nowPlaying) {
-                HStack(spacing: 6) { LiveItems(model: model, meetings: meetings, nowPlaying: nowPlaying) }
+            if hasLiveItems {
+                HStack(spacing: 6) { LiveItems(model: model, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts) }
                     .modifier(IslandBackground(tint: tint))
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
@@ -85,7 +89,7 @@ struct IslandsDockView: View {
         .reportFrame(to: layout)
         .padding(.bottom, StripMetrics.bottomMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(.spring(response: 0.38, dampingFraction: 0.85), value: LiveItems.hasContent(model: model, meetings: meetings, nowPlaying: nowPlaying))
+        .animation(.spring(response: 0.38, dampingFraction: 0.85), value: hasLiveItems)
         .animation(.easeInOut(duration: 0.3), value: contexts.current?.id)
         .onPreferenceChange(TileFrames.self) { tileFrames = $0 }
         .onChange(of: appItems.filter(\.isRunning).map(\.path)) { running in
@@ -101,18 +105,9 @@ struct IslandsDockView: View {
     // MARK: Apps island
 
     private var appsIsland: some View {
-        let items = appItems
-        let listed = Set(contexts.current?.appPaths ?? [])
-        let splitIndex = contexts.current == nil ? nil : items.firstIndex { !listed.contains($0.path) }
-        return HStack(spacing: 4) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if index == splitIndex, index > 0 { islandDivider }
-                tile(for: item)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: items.map(\.id))
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: items.map(\.isActive))
+        ShrinkToFit(sizes: [IslandMetrics.tile, 32, 24, 18]) { appRow(tileSize: $0) }
+        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: appItems.map(\.id))
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: appItems.map(\.isActive))
         // While a session's finish is announced, the island's content steps aside and its space
         // becomes the notification, like in the strip.
         .opacity(model.announcement == nil ? 1 : 0)
@@ -130,15 +125,35 @@ struct IslandsDockView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.announcement?.id)
         .modifier(IslandBackground(tint: tint))
+        // Sized last, so the other islands keep their full width.
+        .layoutPriority(-1)
+    }
+
+    private func appRow(tileSize: CGFloat) -> some View {
+        HStack(spacing: tileSize < 32 ? 2 : 4) {
+            if contexts.contexts.count > 1, let context = contexts.current {
+                ContextChip(context: context, contexts: contexts)
+                islandDivider
+            }
+            ForEach(dock.pinned) { appTile(for: $0, size: tileSize) }
+            if !dock.pinned.isEmpty, !dock.others.isEmpty { islandDivider }
+            ForEach(dock.others) { appTile(for: $0, size: tileSize) }
+        }
+    }
+
+    private func appTile(for item: DockItem, size: CGFloat) -> some View {
+        tile(for: item, size: size)
+            .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
     private var islandDivider: some View {
         Capsule().fill(Color.primary.opacity(0.14)).frame(width: 1, height: 24).padding(.horizontal, 2)
     }
 
-    private func tile(for item: DockItem) -> some View {
+    private func tile(for item: DockItem, size: CGFloat) -> some View {
         IslandTile(
             item: item,
+            size: size,
             isLaunching: launching.contains(item.path),
             windows: windowCounts.counts[item.path] ?? 0,
             dock: dock,
@@ -190,7 +205,7 @@ struct IslandsDockView: View {
         let windows = WindowList.windows(of: item)
         let count = windowCounts.counts[item.path] ?? 0
         windowListFor = item.id
-        DockPopover.shared.toggle(id: "windows-\(item.id)", anchor: anchor) {
+        DockPopover.shared.toggle(id: "windows-\(item.id)", anchor: anchor, takesKeyboard: false) {
             WindowListPopover(item: item, windows: windows, count: count) { window in
                 DockPopover.shared.close()
                 WindowList.raise(window, of: item)
@@ -199,9 +214,75 @@ struct IslandsDockView: View {
     }
 
     private func closeWindowList() {
-        guard windowListFor != nil else { return }
+        guard let id = windowListFor else { return }
         windowListFor = nil
-        DockPopover.shared.close()
+        // The list may already be gone, and another popover showing in its place.
+        if DockPopover.shared.shownID == "windows-\(id)" { DockPopover.shared.close() }
+    }
+}
+
+// MARK: - Context
+
+/// The active context at the head of the apps; a click lists the others.
+private struct ContextChip: View {
+    let context: DockContext
+    let contexts: ContextEngine
+    @State private var frame: CGRect = .zero
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(Color(nsColor: context.color.color)).frame(width: 7, height: 7)
+            Text(context.name)
+                .font(.system(size: 11, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(Capsule().fill(Color.primary.opacity(0.07)))
+        .contentShape(Capsule())
+        .modifier(AnchorReader(frame: $frame))
+        .onTapGesture(perform: showContexts)
+        .help(L10n.islandContextHelp)
+        .accessibilityButton(L10n.islandContext(context.name), action: showContexts)
+    }
+
+    private func showContexts() {
+        DockPopover.shared.toggle(id: "contexts", anchor: frame) { ContextList(contexts: contexts) }
+    }
+}
+
+private struct ContextList: View {
+    @ObservedObject var contexts: ContextEngine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(contexts.contexts) { context in
+                Button {
+                    DockPopover.shared.close()
+                    contexts.select(context.id)
+                } label: {
+                    row(for: context)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(8)
+        .frame(width: 200)
+    }
+
+    private func row(for context: DockContext) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(Color(nsColor: context.color.color)).frame(width: 8, height: 8)
+            Text(context.name).font(.system(size: 12.5)).lineLimit(1)
+            Spacer(minLength: 0)
+            if context.id == contexts.current?.id {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .contentShape(Rectangle())
     }
 }
 
@@ -406,6 +487,7 @@ private struct MacBattery: View {
 /// An app icon with one small bar per open window beneath it.
 private struct IslandTile: View {
     let item: DockItem
+    let size: CGFloat
     let isLaunching: Bool
     let windows: Int
     @ObservedObject var dock: DockModel
@@ -418,11 +500,11 @@ private struct IslandTile: View {
         Image(nsImage: item.icon)
             .resizable()
             .interpolation(.high)
-            .frame(width: IslandMetrics.tile, height: IslandMetrics.tile)
+            .frame(width: size, height: size)
             .opacity(isLaunching && pulse ? 0.45 : 1)
             .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.primary.opacity(isTargeted ? 0.18 : item.isActive ? 0.1 : 0)))
             .overlay(alignment: .bottom) { windowBars }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, size < 32 ? 1 : 2)
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
             .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
@@ -433,9 +515,7 @@ private struct IslandTile: View {
             .onChange(of: isLaunching) { launching in
                 withAnimation(launching ? .easeInOut(duration: 0.45).repeatForever() : .default) { pulse = launching }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(item.name)
+            .accessibilityButton(item.name, action: open)
     }
 
     /// 6×2 bars, at most four; they sit in the island's bottom padding.

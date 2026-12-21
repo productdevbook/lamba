@@ -198,6 +198,8 @@
 "dock.style.stripFooter" = "Uzun, yüzen bir şerit: Lamba durumu ve Pomodoro ilerlemesi, uygulamalar, saat ve pil.";
 "dock.tab" = "Dock";
 "dock.trash" = "Çöp Sepeti";
+"dockfix.switched" = "%@ bağlamına geçildi";
+"dockfix.undo" = "Geri al";
 "downloads.empty" = "Henüz bir şey indirilmedi";
 "downloads.inProgress" = "İndiriliyor…";
 "downloads.moveToTrash" = "Çöp Sepeti'ne taşı";

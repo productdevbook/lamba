@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import LambaCore
 import SwiftUI
 
 extension L10n {
@@ -24,18 +25,22 @@ enum WindowList {
     /// Open windows per process, minimized and other-Spaces windows included.
     ///
     /// `CGWindowListCopyWindowInfo` needs no Screen Recording permission for counts (only titles
-    /// are withheld). Layer 0 is the normal window layer; tiny or transparent windows are helpers
-    /// (tooltips, shadows, invisible backing windows), not something the user would call a window.
+    /// are withheld). `WindowFilter` drops the helper windows.
     static func counts() -> [pid_t: Int] {
         guard let info = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return [:] }
         var result: [pid_t: Int] = [:]
         for window in info {
-            guard (window[kCGWindowLayer as String] as? Int) == 0,
+            guard let layer = window[kCGWindowLayer as String] as? Int,
                   let pid = window[kCGWindowOwnerPID as String] as? pid_t,
-                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let x = bounds["X"] as? Double,
                   let width = bounds["Width"] as? Double, let height = bounds["Height"] as? Double,
-                  width >= 80, height >= 50
+                  WindowFilter.isAppWindow(
+                      layer: layer,
+                      alpha: window[kCGWindowAlpha as String] as? Double ?? 1,
+                      x: x, width: width, height: height,
+                      isOnScreen: window[kCGWindowIsOnscreen as String] as? Bool ?? false
+                  )
             else { continue }
             result[pid, default: 0] += 1
         }
@@ -74,6 +79,8 @@ enum WindowList {
                   let windows = value as? [AXUIElement]
             else { continue }
             for window in windows {
+                // Timeouts are per element, and these are also used to raise the window.
+                AXUIElementSetMessagingTimeout(window, 0.4)
                 let title = string(kAXTitleAttribute, of: window) ?? ""
                 result.append(AppWindow(
                     id: result.count,
@@ -136,9 +143,7 @@ struct WindowListPopover: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 2)
             if WindowList.isTrusted {
-                ForEach(windows) { window in
-                    WindowRow(window: window) { select(window) }
-                }
+                rows.scrolls(if: windows.count > 13)
             } else {
                 Text(L10n.windowsNeedAccess)
                     .font(.system(size: 11.5))
@@ -155,6 +160,14 @@ struct WindowListPopover: View {
         }
         .padding(8)
         .frame(width: 260, alignment: .leading)
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(windows) { window in
+                WindowRow(window: window) { select(window) }
+            }
+        }
     }
 }
 
