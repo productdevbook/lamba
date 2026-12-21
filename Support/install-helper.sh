@@ -34,4 +34,9 @@ launchctl bootout system/app.glint.helper 2>/dev/null || true
 rm -f /Library/LaunchDaemons/app.glint.helper.plist /Library/PrivilegedHelperTools/app.glint.helper \
       /var/run/app.glint.helper.sock /var/log/app.glint.helper.log /usr/local/bin/glint
 
+# A helper busy with the fans takes a few seconds to stop; bootstrap fails until it is gone.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  launchctl bootstrap system "$PLIST_DST" 2>/dev/null && exit 0
+  sleep 1
+done
 launchctl bootstrap system "$PLIST_DST"

@@ -82,6 +82,9 @@ for signed in "$APP" "$APP/Contents/Resources/dev.hamur.lamba.helper" "$APP/Cont
   echo "$details" | grep -q "^Timestamp=" || { echo "secure timestamp missing: $signed"; exit 1; }
   echo "$details" | grep -q "^TeamIdentifier=$APPLE_TEAM_ID" || { echo "wrong team: $signed"; exit 1; }
 done
+# The signed helper rejects any other identifier.
+codesign -dvv "$APP/Contents/Resources/lamba" 2>&1 | grep -x "Identifier=dev.hamur.lamba.cli" >/dev/null \
+  || { echo "wrong CLI signing identifier"; exit 1; }
 
 # --- Notarize the app --------------------------------------------------------------------------
 if [ "$NOTARIZE" = 1 ]; then
@@ -172,6 +175,11 @@ cask "lamba" do
 
   uninstall quit:      "dev.hamur.lamba",
             launchctl: "dev.hamur.lamba.helper",
+            script:    {
+              executable: "/usr/bin/pmset",
+              args:       ["-a", "disablesleep", "0"],
+              sudo:       true,
+            },
             delete:    [
               "/Library/LaunchDaemons/dev.hamur.lamba.helper.plist",
               "/Library/PrivilegedHelperTools/dev.hamur.lamba.helper",

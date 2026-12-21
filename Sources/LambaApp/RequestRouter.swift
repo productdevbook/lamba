@@ -33,18 +33,38 @@ final class RequestRouter {
     }
 
     /// Like `handle(_:)`, but permission requests answer later, when the user decides in the Dock.
-    func handle(_ data: Data, peer: Int32?, reply: @escaping (Data) -> Void) {
+    func handle(_ data: Data, peer: UnixPeer, reply: @escaping (Data) -> Void) {
         guard var request = try? Wire.decode(AppRequest.self, from: data) else { return reply(handle(data)) }
-        request = fillingHost(of: request, peer: peer)
+        if isRemote(peer.pid), !request.isAllowedFromRemote {
+            let response = AppResponse.failure("Other machines can only report their coding agents.")
+            return reply((try? Wire.encode(response)) ?? Data())
+        }
+        request = fillingHost(of: request, peer: peer.pid)
         guard case let .permission(session, detail, host) = request else {
             let response = handle(request)
             return reply((try? Wire.encode(response)) ?? Data())
         }
         signal(.orange, times: 3)
-        agents.requestPermission(session: session, detail: detail, host: host) { [weak self] decision in
+        let prompt = agents.requestPermission(session: session, detail: detail, host: host) { [weak self] decision in
             let response = AppResponse(ok: true, status: self?.status, decision: decision)
             reply((try? Wire.encode(response)) ?? Data())
         }
+        // Answered or cancelled in the terminal: the hook goes away, and so should the prompt.
+        guard let prompt else { return }
+        peer.onDisconnect { [weak agents] in
+            DispatchQueue.main.async { agents?.resolve(prompt, .ask) }
+        }
+    }
+
+    /// Requests from an `ssh` process come from another machine: Lamba's own tunnels, and also one
+    /// left over from before a crash or a forward the user set up. A peer that can't be identified
+    /// has already hung up, as an `ssh` relaying a remote sender may have.
+    private func isRemote(_ pid: Int32?) -> Bool {
+        guard let pid else { return true }
+        if tunnels?.hostsByPID[pid] != nil { return true }
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return true }
+        return (String(cString: path) as NSString).lastPathComponent == "ssh"
     }
 
     func handle(_ request: AppRequest) -> AppResponse {
@@ -66,6 +86,10 @@ final class RequestRouter {
             message = "Flashing \(color.rawValue)."
 
         case let .pomodoro(action, settings):
+            // Stopping nothing would still reset a light the user chose.
+            guard action == .start || pomodoro.isRunning else {
+                return .failure("No Pomodoro is running.", status: status)
+            }
             message = handlePomodoro(action, settings: settings)
 
         case .status:
@@ -94,8 +118,12 @@ final class RequestRouter {
             return AppResponse(ok: true, status: status, report: activity.report(days: days))
         }
 
-        if let error = light.lastError {
-            return .failure(error, status: status)
+        // Only commands about the light fail with it; everything else works without the LED.
+        switch request {
+        case .set, .alternate, .flash:
+            if let error = light.lastError { return .failure(error, status: status) }
+        default:
+            break
         }
         return .success(message, status: status)
     }
@@ -146,7 +174,11 @@ final class RequestRouter {
     private func handlePomodoro(_ action: PomodoroAction, settings: PomodoroSettings?) -> String {
         switch action {
         case .start:
-            pomodoro.start(settings: settings ?? PomodoroSettings())
+            // The CLI and MCP can't choose the long break, so it comes from Settings.
+            var settings = settings ?? PomodoroSettings()
+            settings.longBreakMinutes = Preferences.longBreakMinutes
+            settings.sessionsBeforeLongBreak = Preferences.sessionsBeforeLongBreak
+            pomodoro.start(settings: settings)
             return "Pomodoro started."
         case .pause:
             pomodoro.pause()

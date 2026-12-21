@@ -25,6 +25,8 @@ final class AgentMonitor {
 
     private var activity = AgentActivity()
     private var timer: Timer?
+    /// What the expiry timer last saw: "done" fades after a few seconds without any session ending.
+    private var expiringSummary: AgentSummary?
     private var pending: [(prompt: PermissionPrompt, reply: (PermissionDecision) -> Void)] = []
     var onChange: (() -> Void)?
     /// App each session runs in, and the session that reported last.
@@ -71,15 +73,20 @@ final class AgentMonitor {
         return true
     }
 
-    func requestPermission(session: String?, detail: AgentDetail, host: AgentHost?, reply: @escaping (PermissionDecision) -> Void) {
+    /// Returns the waiting prompt's id, or nil if it was answered right away.
+    func requestPermission(session: String?, detail: AgentDetail, host: AgentHost?, reply: @escaping (PermissionDecision) -> Void) -> UUID? {
         if let host { remember(host, for: session) }
-        if ["AskUserQuestion", "ExitPlanMode"].contains(detail.tool) { return reply(.ask) }
+        if ["AskUserQuestion", "ExitPlanMode"].contains(detail.tool) {
+            reply(.ask)
+            return nil
+        }
         let prompt = PermissionPrompt(session: session, detail: detail, host: host)
         pending.append((prompt, reply))
         onChange?()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.permissionTimeout) { [weak self] in
             self?.resolve(prompt.id, .ask)
         }
+        return prompt.id
     }
 
     func resolve(_ id: UUID, _ decision: PermissionDecision) {
@@ -103,7 +110,12 @@ final class AgentMonitor {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
-            if self.activity.prune(at: Date()) { self.onChange?() }
+            let pruned = self.activity.prune(at: Date())
+            let summary = self.summary
+            if pruned || summary != self.expiringSummary {
+                self.expiringSummary = summary
+                self.onChange?()
+            }
             if self.summary == nil, self.activity.sessions(at: Date()).isEmpty {
                 timer.invalidate()
                 self.timer = nil

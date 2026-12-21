@@ -111,9 +111,9 @@ STRINGS = {
     "uninstall": ("Uninstall…", "Kaldır…", "Deinstallieren…"),
     "uninstall.confirm": ("Uninstall Lamba?", "Lamba kaldırılsın mı?", "Lamba deinstallieren?"),
     "uninstall.detail": (
-        "The helper service and the lamba command are removed and the light goes back to macOS. Then move Lamba.app to the Trash.",
-        "Yardımcı servis ve lamba komutu silinir, ışık macOS'a bırakılır. Ardından Lamba.app'i çöp kutusuna atabilirsiniz.",
-        "Der Hilfsdienst und der Befehl lamba werden entfernt, das Licht wird wieder von macOS gesteuert. Danach Lamba.app in den Papierkorb legen.",
+        "The helper service, the lamba command and its Claude Code hooks are removed, the light goes back to macOS and \"never sleep\" is switched off. Then move Lamba.app to the Trash.",
+        "Yardımcı servis, lamba komutu ve Claude Code kancaları silinir, ışık macOS'a bırakılır ve \"hiç uyuma\" kapatılır. Ardından Lamba.app'i çöp kutusuna atabilirsiniz.",
+        "Der Hilfsdienst, der Befehl lamba und seine Claude Code-Hooks werden entfernt, das Licht wird wieder von macOS gesteuert und „Nie schlafen“ ausgeschaltet. Danach Lamba.app in den Papierkorb legen.",
     ),
     "uninstall.prompt": ("Lamba wants to remove its helper service.", "Lamba, yardımcı servisini kaldırmak istiyor.", "Lamba möchte seinen Hilfsdienst entfernen."),
     "uninstall.failed": ("Uninstall failed", "Kaldırma tamamlanamadı", "Deinstallation fehlgeschlagen"),

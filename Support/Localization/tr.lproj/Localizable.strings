@@ -375,7 +375,7 @@
 "toggles.on" = "Açık";
 "uninstall" = "Kaldır…";
 "uninstall.confirm" = "Lamba kaldırılsın mı?";
-"uninstall.detail" = "Yardımcı servis ve lamba komutu silinir, ışık macOS'a bırakılır. Ardından Lamba.app'i çöp kutusuna atabilirsiniz.";
+"uninstall.detail" = "Yardımcı servis, lamba komutu ve Claude Code kancaları silinir, ışık macOS'a bırakılır ve \"hiç uyuma\" kapatılır. Ardından Lamba.app'i çöp kutusuna atabilirsiniz.";
 "uninstall.failed" = "Kaldırma tamamlanamadı";
 "uninstall.prompt" = "Lamba, yardımcı servisini kaldırmak istiyor.";
 "unsupported.body" = "Işığı kontrol etmek için MagSafe 3 girişi olan bir Mac gerekir. Pomodoro ve istatistikler yine de çalışır.";

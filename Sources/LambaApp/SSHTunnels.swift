@@ -20,14 +20,7 @@ final class SSHTunnels {
 
     /// Host alias → socket path on that host.
     static var configuredHosts: [String: String] {
-        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh/config")
-        let text = (try? String(contentsOf: config, encoding: .utf8)) ?? ""
-        var hosts: [String: String] = [:]
-        for line in text.split(separator: "\n") where line.hasPrefix("# Lamba: ") {
-            let fields = line.dropFirst("# Lamba: ".count).split(separator: " ")
-            if fields.count >= 2, fields[1].hasPrefix("/tmp/lamba-") { hosts[String(fields[0])] = String(fields[1]) }
-        }
-        return hosts
+        SSHConfig.hosts()
     }
 
     func start() {
@@ -52,14 +45,7 @@ final class SSHTunnels {
             process.terminate()
         }
         retryDelay[host] = nil
-        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh/config")
-        if let text = try? String(contentsOf: config, encoding: .utf8) {
-            let kept = text.split(separator: "\n", omittingEmptySubsequences: false)
-                .filter { !$0.hasPrefix("# Lamba: \(host) ") }
-                .joined(separator: "\n")
-            try? Data(kept.utf8).write(to: config, options: .atomic)
-            chmod(config.path, 0o600)
-        }
+        try? SSHConfig.register(host, socket: nil)
         onChange?()
     }
 

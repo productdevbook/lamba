@@ -4,6 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG="${1:?usage: release-notes.sh <tag>}"
+# Run before the tag exists (local PUBLISH=1, a manual workflow run): tag HEAD just for this.
+if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+  git -c tag.gpgSign=false tag "$TAG" HEAD
+  trap 'git tag -d "$TAG" >/dev/null' EXIT
+fi
 PREV=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
 
 if [ -n "$PREV" ]; then

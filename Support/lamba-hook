@@ -14,6 +14,7 @@ import getpass
 import json
 import os
 import socket
+import stat
 import sys
 
 SOCKET = os.environ.get("LAMBA_SOCKET", f"/tmp/lamba-{getpass.getuser()}.sock")
@@ -64,6 +65,10 @@ def session_title(path):
 
 
 def send(request, timeout):
+    # /tmp is shared: only trust a socket of our own (sshd creates the forwarded one as us).
+    info = os.lstat(SOCKET)
+    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+        raise OSError("not our socket: " + SOCKET)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(timeout)
         connection.connect(SOCKET)

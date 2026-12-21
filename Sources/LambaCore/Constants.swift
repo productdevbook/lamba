@@ -3,7 +3,7 @@ import Foundation
 public enum LambaVersion {
     public static let current = "0.2.0"
     /// Bump whenever the app <-> helper protocol changes; the app reinstalls a mismatched helper.
-    public static let helperProtocol = 3
+    public static let helperProtocol = 4
 }
 
 public enum LambaPaths {

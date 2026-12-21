@@ -375,7 +375,7 @@
 "toggles.on" = "On";
 "uninstall" = "Uninstall…";
 "uninstall.confirm" = "Uninstall Lamba?";
-"uninstall.detail" = "The helper service and the lamba command are removed and the light goes back to macOS. Then move Lamba.app to the Trash.";
+"uninstall.detail" = "The helper service, the lamba command and its Claude Code hooks are removed, the light goes back to macOS and \"never sleep\" is switched off. Then move Lamba.app to the Trash.";
 "uninstall.failed" = "Uninstall failed";
 "uninstall.prompt" = "Lamba wants to remove its helper service.";
 "unsupported.body" = "Lamba needs a Mac with a MagSafe 3 port to control the light. Pomodoro and statistics still work.";

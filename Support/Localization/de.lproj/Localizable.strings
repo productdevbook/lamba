@@ -375,7 +375,7 @@
 "toggles.on" = "An";
 "uninstall" = "Deinstallieren…";
 "uninstall.confirm" = "Lamba deinstallieren?";
-"uninstall.detail" = "Der Hilfsdienst und der Befehl lamba werden entfernt, das Licht wird wieder von macOS gesteuert. Danach Lamba.app in den Papierkorb legen.";
+"uninstall.detail" = "Der Hilfsdienst, der Befehl lamba und seine Claude Code-Hooks werden entfernt, das Licht wird wieder von macOS gesteuert und „Nie schlafen“ ausgeschaltet. Danach Lamba.app in den Papierkorb legen.";
 "uninstall.failed" = "Deinstallation fehlgeschlagen";
 "uninstall.prompt" = "Lamba möchte seinen Hilfsdienst entfernen.";
 "unsupported.body" = "Zum Steuern des Lichts braucht Lamba einen Mac mit MagSafe 3-Anschluss. Pomodoro und Statistik funktionieren trotzdem.";

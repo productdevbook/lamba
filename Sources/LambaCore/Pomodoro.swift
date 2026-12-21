@@ -6,6 +6,24 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
     public var longBreakMinutes: Double
     public var sessionsBeforeLongBreak: Int
 
+    /// Allowed length of a phase, in minutes.
+    public static let minuteRange: ClosedRange<Double> = 0.1...1440
+
+    /// Values the timer can run with: decoding skips `init`, and requests may carry anything.
+    var sanitized: PomodoroSettings {
+        let defaults = PomodoroSettings()
+        func clamp(_ minutes: Double, _ fallback: Double) -> Double {
+            guard minutes.isFinite else { return fallback }
+            return min(max(minutes, Self.minuteRange.lowerBound), Self.minuteRange.upperBound)
+        }
+        return PomodoroSettings(
+            workMinutes: clamp(workMinutes, defaults.workMinutes),
+            shortBreakMinutes: clamp(shortBreakMinutes, defaults.shortBreakMinutes),
+            longBreakMinutes: clamp(longBreakMinutes, defaults.longBreakMinutes),
+            sessionsBeforeLongBreak: sessionsBeforeLongBreak // clamped by init
+        )
+    }
+
     public init(
         workMinutes: Double = 25,
         shortBreakMinutes: Double = 5,
@@ -60,8 +78,8 @@ public struct PomodoroTimer: Equatable, Sendable {
     private var pausedRemaining: TimeInterval?
 
     public init(settings: PomodoroSettings = PomodoroSettings(), startingAt now: Date) {
-        self.settings = settings
-        self.deadline = now.addingTimeInterval(settings.duration(of: .work))
+        self.settings = settings.sanitized
+        self.deadline = now.addingTimeInterval(self.settings.duration(of: .work))
     }
 
     public var isPaused: Bool { pausedRemaining != nil }

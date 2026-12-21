@@ -4,6 +4,7 @@ import Foundation
 /// Lets Claude Desktop, Claude Code and other MCP clients drive the light.
 public final class MCPServer {
     public static let fallbackProtocolVersion = "2025-06-18"
+    public static let supportedProtocolVersions = ["2024-11-05", "2025-03-26", fallbackProtocolVersion]
 
     private let service: LambaService
 
@@ -20,23 +21,34 @@ public final class MCPServer {
         }
     }
 
-    /// Handles one JSON-RPC message; returns the reply, or `nil` for notifications.
+    /// Handles one JSON-RPC message or batch; returns the reply, or `nil` for notifications.
     public func handle(_ line: String) -> String? {
-        guard
-            let data = line.data(using: .utf8),
-            let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return encode(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "Parse error"]])
+        guard let json = try? JSONSerialization.jsonObject(with: Data(line.utf8), options: .fragmentsAllowed) else {
+            return encode(failure(NSNull(), code: -32700, message: "Parse error"))
+        }
+        if let batch = json as? [Any], !batch.isEmpty {
+            let replies = batch.compactMap(respond)
+            return replies.isEmpty ? nil : encode(replies)
+        }
+        return respond(to: json).flatMap(encode)
+    }
+
+    private func respond(to json: Any) -> [String: Any]? {
+        guard let message = json as? [String: Any], let method = message["method"] as? String else {
+            // Responses to us need no answer.
+            let object = json as? [String: Any]
+            if object?["result"] != nil || object?["error"] != nil { return nil }
+            return failure(object?["id"] ?? NSNull(), code: -32600, message: "Invalid request")
         }
         guard let id = message["id"] else { return nil }
 
-        let method = message["method"] as? String ?? ""
         let params = message["params"] as? [String: Any] ?? [:]
 
         switch method {
         case "initialize":
             return reply(id, result: [
-                "protocolVersion": params["protocolVersion"] as? String ?? Self.fallbackProtocolVersion,
+                "protocolVersion": (params["protocolVersion"] as? String)
+                    .flatMap { Self.supportedProtocolVersions.contains($0) ? $0 : nil } ?? Self.fallbackProtocolVersion,
                 "capabilities": ["tools": [String: Any]()],
                 "serverInfo": ["name": "lamba", "version": LambaVersion.current],
                 "instructions": "Controls the MagSafe charging LED of this Mac. Use flash_light to get the user's attention, e.g. when a long task finishes.",
@@ -48,7 +60,7 @@ public final class MCPServer {
         case "tools/call":
             return reply(id, result: callTool(params))
         default:
-            return encode(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]])
+            return failure(id, code: -32601, message: "Method not found: \(method)")
         }
     }
 
@@ -72,11 +84,15 @@ public final class MCPServer {
         ["content": [["type": "text", "text": text]], "isError": isError]
     }
 
-    private func reply(_ id: Any, result: [String: Any]) -> String? {
-        encode(["jsonrpc": "2.0", "id": id, "result": result])
+    private func reply(_ id: Any, result: [String: Any]) -> [String: Any] {
+        ["jsonrpc": "2.0", "id": id, "result": result]
     }
 
-    private func encode(_ object: [String: Any]) -> String? {
+    private func failure(_ id: Any, code: Int, message: String) -> [String: Any] {
+        ["jsonrpc": "2.0", "id": id, "error": ["code": code, "message": message]]
+    }
+
+    private func encode(_ object: Any) -> String? {
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else {
             return nil
         }
@@ -126,8 +142,8 @@ enum MCPTools {
                 "type": "object",
                 "properties": [
                     "action": ["type": "string", "enum": PomodoroAction.allCases.map(\.rawValue)],
-                    "work_minutes": ["type": "number", "minimum": 1, "description": "Only for start. Default 25."],
-                    "break_minutes": ["type": "number", "minimum": 1, "description": "Only for start. Default 5."],
+                    "work_minutes": minutesSchema(default: 25),
+                    "break_minutes": minutesSchema(default: 5),
                 ],
                 "required": ["action"],
             ],
@@ -155,6 +171,23 @@ enum MCPTools {
         ],
     ]
 
+    private static func minutesSchema(default minutes: Int) -> [String: Any] {
+        [
+            "type": "number",
+            "minimum": PomodoroSettings.minuteRange.lowerBound,
+            "maximum": PomodoroSettings.minuteRange.upperBound,
+            "description": "Only for start. Default \(minutes).",
+        ]
+    }
+
+    private static func minutes(_ key: String, in arguments: [String: Any]) throws -> Double? {
+        guard let value = arguments[key] else { return nil }
+        guard let minutes = (value as? NSNumber)?.doubleValue, PomodoroSettings.minuteRange.contains(minutes) else {
+            throw MCPToolError.invalidArgument("\(key) must be between 0.1 and 1440")
+        }
+        return minutes
+    }
+
     static func request(for tool: String, arguments: [String: Any]) throws -> AppRequest {
         switch tool {
         case "set_light":
@@ -179,8 +212,8 @@ enum MCPTools {
             var settings: PomodoroSettings?
             if action == .start {
                 var s = PomodoroSettings()
-                if let work = (arguments["work_minutes"] as? NSNumber)?.doubleValue, work > 0 { s.workMinutes = work }
-                if let rest = (arguments["break_minutes"] as? NSNumber)?.doubleValue, rest > 0 { s.shortBreakMinutes = rest }
+                if let work = try minutes("work_minutes", in: arguments) { s.workMinutes = work }
+                if let rest = try minutes("break_minutes", in: arguments) { s.shortBreakMinutes = rest }
                 settings = s
             }
             return .pomodoro(action: action, settings: settings)

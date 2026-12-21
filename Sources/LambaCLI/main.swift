@@ -47,6 +47,14 @@ func optionValue(_ name: String, in args: [String]) -> String? {
     return args[index + 1]
 }
 
+func minutes(_ name: String, in args: [String]) -> Double? {
+    guard args.contains(name) else { return nil }
+    guard let value = optionValue(name, in: args).flatMap(Double.init), PomodoroSettings.minuteRange.contains(value) else {
+        usageError("\(name) takes minutes between 0.1 and 1440")
+    }
+    return value
+}
+
 func parse(_ args: [String]) -> AppRequest {
     switch args.first {
     case "set":
@@ -66,8 +74,8 @@ func parse(_ args: [String]) -> AppRequest {
         guard args.count >= 2, let action = PomodoroAction(rawValue: args[1]) else { usageError("unknown pomodoro action") }
         guard action == .start else { return .pomodoro(action: action, settings: nil) }
         var settings = PomodoroSettings()
-        if let work = optionValue("--work", in: args).flatMap(Double.init), work > 0 { settings.workMinutes = work }
-        if let rest = optionValue("--break", in: args).flatMap(Double.init), rest > 0 { settings.shortBreakMinutes = rest }
+        if let work = minutes("--work", in: args) { settings.workMinutes = work }
+        if let rest = minutes("--break", in: args) { settings.shortBreakMinutes = rest }
         return .pomodoro(action: action, settings: settings)
 
     case "status":
@@ -86,7 +94,7 @@ func parse(_ args: [String]) -> AppRequest {
         let session = optionValue("--session", in: args) ?? (args.contains("--hook") ? Hook.session : nil)
         // The idle reminder ("Claude is waiting for your input") follows a finished turn: not news.
         if event == .waiting, args.contains("--hook"), Hook.isIdleReminder { exit(0) }
-        return .agent(event: event, session: session, detail: nil, host: agentHost())
+        return .agent(event: event, session: session, detail: nil, host: agentHost(fromHook: args.contains("--hook")))
 
     default:
         usageError("unknown command '\(args.first ?? "")'")
@@ -96,11 +104,13 @@ func parse(_ args: [String]) -> AppRequest {
 /// Claude Code passes hook input as JSON on stdin (`session_id`, `tool_name`, `tool_input`, …).
 /// Where the agent runs: the nearest ancestor that is a regular app (Terminal, Warp, VS Code, …)
 /// and the first terminal device on the way, so the Dock can bring forward the exact tab.
-func agentHost() -> AgentHost? {
+/// Only a hook has input on stdin; reading it otherwise would wait for the terminal.
+func agentHost(fromHook: Bool) -> AgentHost? {
     let chain = ProcessTree.ancestors(of: getppid())
     guard let app = chain.first(where: { NSRunningApplication(processIdentifier: $0.pid)?.activationPolicy == .regular }) else { return nil }
-    let cwd = Hook.input["cwd"] as? String ?? FileManager.default.currentDirectoryPath
-    let name = (Hook.input["transcript_path"] as? String).flatMap { SessionTitle.read(transcript: $0) }
+    let input = fromHook ? Hook.input : [:]
+    let cwd = input["cwd"] as? String ?? FileManager.default.currentDirectoryPath
+    let name = (input["transcript_path"] as? String).flatMap { SessionTitle.read(transcript: $0) }
     return AgentHost(pid: app.pid, tty: chain.first { $0.tty != nil }?.tty, folder: (cwd as NSString).lastPathComponent, name: name)
 }
 
@@ -125,7 +135,7 @@ enum Hook {
 
 /// PreToolUse hook. Never blocks the agent: failures are silent.
 func reportTool() -> Never {
-    _ = try? AppClient().send(.agent(event: .working, session: Hook.session, detail: Hook.detail, host: agentHost()))
+    _ = try? AppClient().send(.agent(event: .working, session: Hook.session, detail: Hook.detail, host: agentHost(fromHook: true)))
     exit(0)
 }
 
@@ -136,7 +146,7 @@ let terminalOnlyTools: Set<String> = ["AskUserQuestion", "ExitPlanMode"]
 func askPermission() -> Never {
     // A question or plan approval needs an answer, not allow/deny: leave it to the terminal.
     if terminalOnlyTools.contains(Hook.detail.tool) { exit(0) }
-    let request = AppRequest.permission(session: Hook.session, detail: Hook.detail, host: agentHost())
+    let request = AppRequest.permission(session: Hook.session, detail: Hook.detail, host: agentHost(fromHook: true))
     guard let response = try? AppClient(timeout: 590).send(request), let decision = response.decision, decision != .ask else { exit(0) }
     var verdict: [String: Any] = ["behavior": decision.rawValue]
     if decision == .deny { verdict["message"] = "Denied from the Lamba Dock." }
@@ -193,6 +203,10 @@ case "agent" where arguments.dropFirst().first == "tool":
     reportTool()
 case "agent" where arguments.dropFirst().first == "permission":
     askPermission()
+case "agent" where arguments.contains("--hook"):
+    // Claude Code shows a failing hook as an error and may read its output: stay silent.
+    _ = try? AppClient().send(parse(arguments))
+    exit(0)
 default:
     execute(parse(arguments))
 }

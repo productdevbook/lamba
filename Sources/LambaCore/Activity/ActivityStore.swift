@@ -24,11 +24,17 @@ public final class ActivityStore {
     public func append(_ record: ActivityRecord) {
         guard var line = try? encoder.encode(record) else { return }
         line.append(0x0A)
-        if let handle = try? FileHandle(forWritingTo: url) {
+        if let handle = try? FileHandle(forUpdating: url) {
             defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
+            // A torn last line (power loss, full disk) must not swallow this record too.
+            if let end = try? handle.seekToEnd(), end > 0 {
+                try? handle.seek(toOffset: end - 1)
+                if (try? handle.read(upToCount: 1)) != Data([0x0A]) { line.insert(0x0A, at: 0) }
+                _ = try? handle.seekToEnd()
+            }
             try? handle.write(contentsOf: line)
-        } else {
+        } else if !FileManager.default.fileExists(atPath: url.path) {
+            // Only for a new file: writing over one that can't be opened would lose the history.
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? line.write(to: url, options: .atomic)
         }

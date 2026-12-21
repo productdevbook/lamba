@@ -217,6 +217,7 @@ final class AppModel: ObservableObject {
         light.restoreSystemControl()
         do {
             try installer.uninstall()
+            try? ClaudeHookRemoval.run()
             NSApp.terminate(nil)
         } catch HelperInstaller.Failure.cancelled {
         } catch {

@@ -41,6 +41,14 @@ public enum AppRequest: Codable, Equatable, Sendable {
     case agent(event: AgentEvent, session: String?, detail: AgentDetail?, host: AgentHost?)
     /// Asks the user (in the Dock) to allow a tool call; answered with `AppResponse.decision`.
     case permission(session: String?, detail: AgentDetail, host: AgentHost?)
+
+    /// Other machines (through SSH) may report their agents, nothing else.
+    public var isAllowedFromRemote: Bool {
+        switch self {
+        case .agent, .permission: return true
+        default: return false
+        }
+    }
 }
 
 public struct AppStatus: Codable, Equatable, Sendable {

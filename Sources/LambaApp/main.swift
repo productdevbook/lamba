@@ -14,6 +14,8 @@ if let index = CommandLine.arguments.firstIndex(of: "--fans"), index + 1 < Comma
     do {
         let response = try HelperClient().send(.fans(level: argument == "auto" ? nil : Double(argument)), timeout: 12)
         print(response, String(format: "%.1fs", Date().timeIntervalSince(start)))
+        // The helper gives the fans back when the process holding them exits.
+        if response.ok, argument != "auto" { print("Holding until Ctrl-C."); dispatchMain() }
     } catch {
         print("error:", error, String(format: "%.1fs", Date().timeIntervalSince(start)))
     }

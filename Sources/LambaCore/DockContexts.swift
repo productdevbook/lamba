@@ -47,7 +47,7 @@ public enum ContextColor: String, Codable, CaseIterable, Sendable {
 public struct ContextRule: Codable, Hashable, Identifiable, Sendable {
     public enum Trigger: Codable, Hashable, Sendable {
         /// On these weekdays (1 = Sunday … 7 = Saturday, as `Calendar`), between two times given in
-        /// minutes after midnight. An end before the start spans midnight.
+        /// minutes after midnight. An end before the start spans midnight; `weekdays` are the start days.
         case schedule(weekdays: Set<Int>, startMinute: Int, endMinute: Int)
         /// While a display with this name is connected.
         case display(name: String)
@@ -74,10 +74,13 @@ public struct ContextRule: Codable, Hashable, Identifiable, Sendable {
         switch trigger {
         case let .schedule(weekdays, start, end):
             let parts = environment.calendar.dateComponents([.weekday, .hour, .minute], from: environment.date)
-            guard let weekday = parts.weekday, weekdays.contains(weekday) else { return false }
+            guard let weekday = parts.weekday else { return false }
             let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            if start == end { return true }
-            return start < end ? (start <= minute && minute < end) : (minute >= start || minute < end)
+            if start == end { return weekdays.contains(weekday) }
+            if start < end { return weekdays.contains(weekday) && start <= minute && minute < end }
+            // Spans midnight: the hours after it belong to the day the schedule started on.
+            let yesterday = weekday == 1 ? 7 : weekday - 1
+            return (minute >= start && weekdays.contains(weekday)) || (minute < end && weekdays.contains(yesterday))
         case let .display(name):
             return environment.displayNames.contains { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
         case let .wifi(ssid):

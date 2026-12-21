@@ -52,7 +52,8 @@ for item in \
 done
 codesign "${SIGN_FLAGS[@]}" "$SPARKLE"
 codesign "${SIGN_FLAGS[@]}" "$APP/Contents/Resources/dev.hamur.lamba.helper"
-codesign "${SIGN_FLAGS[@]}" "$APP/Contents/Resources/lamba"
+# The helper accepts the CLI by this identifier (CodeSignature.cliIdentifier).
+codesign "${SIGN_FLAGS[@]}" -i dev.hamur.lamba.cli "$APP/Contents/Resources/lamba"
 APP_FLAGS=("${SIGN_FLAGS[@]}")
 [ "$IDENTITY" != "-" ] && APP_FLAGS+=(--entitlements Support/Lamba.entitlements)
 codesign "${APP_FLAGS[@]}" "$APP"

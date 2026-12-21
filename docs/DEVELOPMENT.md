@@ -10,7 +10,7 @@ Requires an Apple silicon Mac with a MagSafe 3 port, macOS 13+.
 
 ```
 Sources/
-  CSMC/          C wrapper for the AppleSMC user client — reads/writes only the LED key (ACLC)
+  CSMC/          C wrapper for the AppleSMC user client: the LED key (ACLC), fans and temperatures
   LambaCore/     UI-free shared code: LightState, LightPattern, PomodoroTimer, IPC, MCP server
   LambaHelper/   root launchd daemon; the only privileged part
   LambaApp/      menu bar app (AppKit status item + SwiftUI panel in UI/)
@@ -25,9 +25,37 @@ Claude / scripts ──► lamba (CLI, MCP) ──► Lamba.app ──► dev.ha
                      ~/Library/Application Support/Lamba/lamba.sock   /var/run/dev.hamur.lamba.helper.sock
 ```
 
-- **Helper** (`/Library/PrivilegedHelperTools/dev.hamur.lamba.helper`) accepts only `set <whitelisted state>` and `get`, only from root or the console user. It is not setuid, and it cannot run commands.
+- **Helper** (`/Library/PrivilegedHelperTools/dev.hamur.lamba.helper`) is the only part with root rights (a launchd daemon, not setuid). See [Root helper](#root-helper).
 - **App** owns all logic (patterns, flash overlays, Pomodoro) and serves a user-only socket (0600, peer UID checked).
 - **CLI** talks to the app. If the app is not running, `lamba set` falls back to the helper directly.
+
+## Root helper
+
+It accepts four requests and nothing else:
+
+| Request | What it does as root |
+|---|---|
+| `get` | reads the LED key `ACLC` |
+| `set <whitelisted state>` | writes `ACLC` |
+| `sleep(disabled:)` | runs `/usr/bin/pmset -a disablesleep 1` or `0` (the only command it runs) |
+| `fans(level:)` | writes the SMC keys `Ftst`, `F<n>Md` and `F<n>Tg`; `nil` writes `F<n>Md = 0`, `Ftst = 0` |
+
+Held fans go back to macOS when the app asks, when the process that asked exits (quit, crash, force
+quit), when the helper gets `SIGTERM`, when a hold fails, and when the helper starts.
+
+Who may ask:
+
+- Only root or the user logged in at the console (peer UID).
+- A helper signed with a Team ID also checks the caller's code signature, identified by its audit
+  token: the app (`dev.hamur.lamba`) may send everything, the CLI (`dev.hamur.lamba.cli`) only
+  `set`, and anyone allowed above may `get`. Root is not checked.
+- An ad-hoc built helper has no Team ID and checks the UID only. A signed helper rejects an ad-hoc
+  app: after switching to a local build, reinstall the helper from Settings.
+- The check reads the caller's binary from disk. Keep the app in `/Applications`: macOS privacy
+  protection may keep a daemon from reading it in folders such as Downloads or Documents.
+
+The app's socket takes every request from local processes of the same user, but only agent reports
+and permission prompts from `ssh` (other machines).
 
 ## Build
 
@@ -139,6 +167,8 @@ sessions in Warp's SSH, tmux or Zellij all reach it; interactive `ssh` sessions 
 can't take the socket over. Clicking a remote session finds your interactive `ssh <host>` (via
 `ps`) and opens its app/tab. The host's sshd needs `StreamLocalBindUnlink yes` so reconnects can
 replace a stale socket. Claude Code reads hooks at startup: running sessions need a restart (or /hooks).
+The hook only talks to a socket owned by its own user; run `ssh-setup` again to update the script on
+hosts set up earlier. The previous `~/.ssh/config` is kept as `config.lamba-backup`.
 
 Signed builds get `Support/Lamba.entitlements` (Apple Events, Calendars) for the hardened runtime.
 
@@ -152,6 +182,11 @@ English, Turkish and German. Translations live in `scripts/strings.py`, which `b
 ```sh
 sudo /path/to/Lamba.app/Contents/Resources/uninstall.sh && rm -rf /path/to/Lamba.app
 ```
+
+This also switches "never sleep" off (`pmset -a disablesleep 0`). Uninstalling from Settings removes
+the `/usr/local/bin/lamba agent …` hooks from `~/.claude/settings.json` (with a backup). The script
+and `brew uninstall` don't: remove them by hand. The cask also switches "never sleep" off when brew
+upgrades or reinstalls.
 
 ## Releasing
 
@@ -200,6 +235,6 @@ helper with one password prompt. The `lamba` command is a symlink into the app a
 - [x] Bundle id `dev.hamur.lamba` (helper `dev.hamur.lamba.helper`); never use "MagSafe" in the name
 - [x] Developer ID signing, notarization and automatic updates (`scripts/release.sh`, Sparkle)
 - [ ] Move helper install to `SMAppService.daemon`
-- [ ] Verify the caller's code signature in the helper, not only its UID
+- [x] Verify the caller's code signature in the helper, not only its UID
 - [ ] Licensing (see ova's `License/` for a license key + trial setup)
 - [ ] Test on each MagSafe 3 model and after macOS updates (`ACLC` is undocumented)

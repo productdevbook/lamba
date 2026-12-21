@@ -9,14 +9,15 @@ import LambaCore
 ///    `ssh -N -R` tunnel to it, and finds your terminal from your own `ssh <host>` session.
 enum SSHSetup {
     static func run(host: String) -> Never {
-        guard host.range(of: #"^[A-Za-z0-9._@-]+$"#, options: .regularExpression) != nil else {
+        guard SSHConfig.isValidHost(host) else {
             fail("Invalid host name: \(host)")
         }
         guard let script = bundledHookScript() else { fail("lamba-hook not found next to the lamba binary.") }
 
         print("Connecting to \(host)…")
-        let user = ssh(host, #"printf %s "$USER""#).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !user.isEmpty else { fail("Couldn't read the user name on \(host).") }
+        guard let user = SSHConfig.remoteUser(from: ssh(host, "id -un")) else {
+            fail("Couldn't read a usable user name on \(host).")
+        }
 
         _ = ssh(host, "mkdir -p ~/.lamba && cat > ~/.lamba/lamba-hook && chmod +x ~/.lamba/lamba-hook", input: script)
         print("✓ Installed ~/.lamba/lamba-hook on \(host)")
@@ -25,7 +26,11 @@ enum SSHSetup {
         print("✓ Claude Code hooks on \(host): \(result.trimmingCharacters(in: .whitespacesAndNewlines))")
 
         let remoteSocket = "/tmp/lamba-\(user).sock"
-        register(host: host, remoteSocket: remoteSocket)
+        do {
+            try SSHConfig.register(host, socket: remoteSocket)
+        } catch {
+            fail("Couldn't update ~/.ssh/config, so it was left as it is: \(error.localizedDescription)")
+        }
         print("✓ Registered \(host); Lamba keeps a background tunnel to it (restart Lamba if it's running)")
         print("""
 
@@ -43,7 +48,7 @@ enum SSHSetup {
     private static func ssh(_ host: String, _ command: String, input: Data? = nil) -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
-        process.arguments = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ClearAllForwardings=yes", host, command]
+        process.arguments = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ClearAllForwardings=yes", "--", host, command]
         let output = Pipe()
         let errors = Pipe()
         let stdin = Pipe()
@@ -64,26 +69,13 @@ enum SSHSetup {
 
     /// `lamba` is a symlink into Lamba.app/Contents/Resources, where `lamba-hook` sits too.
     private static func bundledHookScript() -> Data? {
-        let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        // Not argv[0]: run through PATH it is a bare name, which would resolve in the current directory.
+        let executable = Bundle.main.executableURL?.resolvingSymlinksInPath()
         let candidates = [
-            executable.deletingLastPathComponent().appendingPathComponent("lamba-hook"),
+            executable?.deletingLastPathComponent().appendingPathComponent("lamba-hook"),
             URL(fileURLWithPath: "/usr/local/bin/lamba").resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("lamba-hook"),
         ]
-        return candidates.lazy.compactMap { try? Data(contentsOf: $0) }.first
-    }
-
-    /// Adds (or replaces) the `# Lamba: <host> <socket>` line Lamba reads its tunnels from.
-    private static func register(host: String, remoteSocket: String) {
-        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh/config")
-        let existing = (try? String(contentsOf: config, encoding: .utf8)) ?? ""
-        let kept = existing.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.hasPrefix("# Lamba: \(host) ") }
-            .joined(separator: "\n")
-        let line = "# Lamba: \(host) \(remoteSocket) (Claude Code on \(host) reports to the Lamba Dock)\n"
-        let updated = (kept.hasSuffix("\n") || kept.isEmpty ? kept : kept + "\n") + line
-        try? FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(updated.utf8).write(to: config, options: .atomic)
-        chmod(config.path, 0o600)
+        return candidates.lazy.compactMap { $0.flatMap { try? Data(contentsOf: $0) } }.first
     }
 
     /// Runs on the host: merges Lamba's hooks into ~/.claude/settings.json.
