@@ -1,4 +1,5 @@
 import AppKit
+import LambaCore
 import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
@@ -22,18 +23,36 @@ final class ShelfModel: ObservableObject {
     static let defaultsKey = "dockShelf"
     static let limit = 20
     private let defaults: UserDefaults
+    /// Parked files on a drive that isn't connected: not shown, but not forgotten.
+    private var away: [String] = []
+    private var mountObserver: NSObjectProtocol?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let paths = defaults.stringArray(forKey: Self.defaultsKey) ?? []
         items = paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
-        if items.count != paths.count { save() }
+        away = paths.filter { !FileManager.default.fileExists(atPath: $0) && VolumePath.isAway($0) }
+        mountObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didMountNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.bringBack() }
+    }
+
+    deinit {
+        if let mountObserver { NSWorkspace.shared.notificationCenter.removeObserver(mountObserver) }
+    }
+
+    private func bringBack() {
+        let found = away.filter { FileManager.default.fileExists(atPath: $0) }
+        guard !found.isEmpty else { return }
+        away.removeAll { found.contains($0) }
+        items += found.map { URL(fileURLWithPath: $0) }
     }
 
     func add(_ urls: [URL]) {
         var new = items
         for url in urls where url.isFileURL {
             let url = url.standardizedFileURL
+            away.removeAll { $0 == url.path }
             if !new.contains(url) { new.append(url) }
         }
         if new.count > Self.limit { new = Array(new.suffix(Self.limit)) }
@@ -48,11 +67,12 @@ final class ShelfModel: ObservableObject {
     }
 
     func clear() {
+        away = []
         items = []
         save()
     }
 
-    private func save() { defaults.set(items.map(\.path), forKey: Self.defaultsKey) }
+    private func save() { defaults.set(away + items.map(\.path), forKey: Self.defaultsKey) }
 }
 
 // MARK: - Thumbnails

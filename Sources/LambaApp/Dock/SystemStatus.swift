@@ -19,6 +19,10 @@ extension L10n {
     static func systemMemoryDetail(_ used: String, _ total: String) -> String { format("system.memoryDetail", used, total) }
 }
 
+extension Preferences {
+    static var dockSystemStatus: Bool { UserDefaults.standard.bool(forKey: Key.dockSystemStatus) }
+}
+
 /// CPU, memory and network use, sampled every two seconds while a Dock shows it.
 final class SystemStatus: ObservableObject {
     static let shared = SystemStatus()
@@ -54,6 +58,14 @@ final class SystemStatus: ObservableObject {
         guard timer == nil else { return }
         sample()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.sample() }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        // The next sample starts over instead of spreading the gap into one reading.
+        lastTicks = nil
+        lastBytes = nil
     }
 
     private func sample() {

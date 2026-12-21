@@ -24,6 +24,7 @@ if let index = CommandLine.arguments.firstIndex(of: "--fans"), index + 1 < Comma
 if let index = CommandLine.arguments.firstIndex(of: "--convert") {
     let converter = MediaConverter.shared
     converter.set(CommandLine.arguments[(index + 1)...].map { URL(fileURLWithPath: $0) })
+    while converter.isScanning { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
     let env = ProcessInfo.processInfo.environment
     converter.maxPixels = 1280
     converter.imageFormat = env["IMAGE"].flatMap(MediaConverter.ImageFormat.init(rawValue:)) ?? .same

@@ -15,13 +15,23 @@ extension L10n {
     static let togglesNoSleepOn = tr("toggles.noSleep.on")
 }
 
-/// Keep awake, never sleep, dark mode, microphone.
+extension Preferences.Key {
+    static let dndShortcutOn = "dndShortcutOn"
+    static let dndShortcutOff = "dndShortcutOff"
+    /// What the toggle last did: macOS has no public API to ask whether a Focus is on.
+    static let dndOn = "dndOn"
+}
+
+/// Keep awake, never sleep, dark mode, microphone, Do Not Disturb.
 final class QuickToggles: ObservableObject {
     @Published var keepAwake = false
     @Published var sleepDisabled = false
     @Published var darkMode = false
     /// `nil`: the input device has no volume control.
     @Published var micMuted: Bool?
+    @Published private(set) var dnd = false
+    /// Both shortcuts are chosen in Settings.
+    @Published private(set) var dndAvailable = false
 
     init() {
         refresh()
@@ -31,6 +41,9 @@ final class QuickToggles: ObservableObject {
         darkMode = SystemAppearance.isDark
         micMuted = Microphone.isMuted
         keepAwake = KeepAwake.isOn
+        let defaults = UserDefaults.standard
+        dnd = defaults.bool(forKey: Preferences.Key.dndOn)
+        dndAvailable = [Preferences.Key.dndShortcutOn, Preferences.Key.dndShortcutOff].allSatisfy { !(defaults.string(forKey: $0) ?? "").isEmpty }
         objectWillChange.send()
         SystemSleep.read { [weak self] in self?.sleepDisabled = $0 }
     }
@@ -57,6 +70,31 @@ final class QuickToggles: ObservableObject {
         guard let muted = micMuted else { return }
         micMuted = !muted
         Microphone.setMuted(!muted)
+    }
+
+    func toggleDND() {
+        guard dndAvailable else { return }
+        dnd.toggle()
+        let defaults = UserDefaults.standard
+        defaults.set(dnd, forKey: Preferences.Key.dndOn)
+        ShortcutsRunner.run(defaults.string(forKey: dnd ? Preferences.Key.dndShortcutOn : Preferences.Key.dndShortcutOff) ?? "")
+    }
+}
+
+/// Settings section for the two shortcuts the Do Not Disturb toggle runs.
+struct DNDShortcutSettings: View {
+    @AppStorage(Preferences.Key.dndShortcutOn) private var on = ""
+    @AppStorage(Preferences.Key.dndShortcutOff) private var off = ""
+
+    var body: some View {
+        Section {
+            LabeledContent(L10n.ctxDndOn) { ShortcutPicker(selection: $on) }
+            LabeledContent(L10n.ctxDndOff) { ShortcutPicker(selection: $off) }
+        } header: {
+            Text(L10n.ctxDndTitle)
+        } footer: {
+            Text(L10n.ctxDndFooter).font(.system(size: 11)).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -96,6 +134,7 @@ private struct TogglesPopover: View {
             tile("circle.lefthalf.filled", L10n.togglesDarkMode, toggles.darkMode ? L10n.togglesOn : L10n.togglesOff,
                  on: toggles.darkMode, tint: .purple, action: toggles.toggleDarkMode)
             micTile
+            dndTile
         }
         .padding(10)
     }
@@ -105,6 +144,12 @@ private struct TogglesPopover: View {
         let state = toggles.micMuted == nil ? L10n.togglesMicUnavailable : muted ? L10n.togglesMuted : L10n.togglesOn
         return tile(muted ? "mic.slash.fill" : "mic.fill", L10n.togglesMic, state, on: muted, tint: .red, action: toggles.toggleMic)
             .disabled(toggles.micMuted == nil)
+    }
+
+    private var dndTile: some View {
+        let state = !toggles.dndAvailable ? L10n.togglesDNDNoShortcut : toggles.dnd ? L10n.togglesOn : L10n.togglesOff
+        return tile("moon.fill", L10n.togglesDND, state, on: toggles.dnd, tint: .indigo, action: toggles.toggleDND)
+            .disabled(!toggles.dndAvailable)
     }
 
     private func tile(_ symbol: String, _ title: String, _ state: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {

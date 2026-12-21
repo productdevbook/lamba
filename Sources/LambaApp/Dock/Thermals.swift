@@ -17,10 +17,12 @@ extension L10n {
     static let thermalsFooter = tr("thermals.footer")
     static func thermalsFan(_ number: Int) -> String { format("thermals.fan", number) }
     static func thermalsRange(_ low: Int, _ high: Int) -> String { format("thermals.range", low, high) }
+    static func thermalsRPM(_ speed: Int) -> String { format("thermals.rpm", speed) }
 }
 
 /// Fan speeds (SMC) and temperatures (HID sensors), read without root. Setting the fan speed goes
-/// through the root helper; Lamba always starts on automatic and gives the fans back on quit.
+/// through the root helper; Lamba always starts on automatic and gives the fans back on quit, or on the
+/// next launch if it was killed while holding them.
 final class Thermals: ObservableObject {
     static let shared = Thermals()
 
@@ -53,6 +55,15 @@ final class Thermals: ObservableObject {
 
     private let sensors = TemperatureSensors()
     private var applyWork: DispatchWorkItem?
+    /// One request at a time, so a release can't overtake the level it releases.
+    private let helperQueue = DispatchQueue(label: "dev.hamur.lamba.fans", qos: .userInitiated)
+    /// Set while the helper may be holding the fans for Lamba; survives a crash or force quit.
+    private var held: Bool {
+        get { UserDefaults.standard.bool(forKey: "fansHeld") }
+        set { UserDefaults.standard.set(newValue, forKey: "fansHeld") }
+    }
+    /// Only the instance that looked for leftovers may release another run's fans on quit.
+    private var ownsLeftover = false
 
     var hasFans: Bool { !fans.isEmpty }
 
@@ -87,16 +98,34 @@ final class Thermals: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
+    /// Gives back fans that an earlier run still held. Does nothing if Lamba never held them.
+    func releaseLeftover() {
+        ownsLeftover = true
+        if mode == .auto, held, !applying { apply() }
+    }
+
+    /// For when the fan controls go away: nothing may stay held without a way to let go.
+    func release() {
+        applyWork?.cancel()
+        if mode == .auto {
+            releaseLeftover()
+        } else {
+            setMode(.auto)
+        }
+    }
+
     /// Called on quit.
     func releaseFans() {
-        guard mode != .auto else { return }
-        _ = try? HelperClient().send(.fans(level: nil), timeout: 3)
+        applyWork?.cancel()
+        guard mode != .auto || (ownsLeftover && held) else { return }
+        if (try? HelperClient().send(.fans(level: nil), timeout: 3))?.ok == true { held = false }
     }
 
     private func apply() {
         let level: Double? = mode == .auto ? nil : mode == .max ? 1 : customLevel
+        if level != nil { held = true }
         applying = true
-        DispatchQueue.global(qos: .userInitiated).async {
+        helperQueue.async {
             let message: String?
             do {
                 let response = try HelperClient().send(.fans(level: level), timeout: 12)
@@ -107,6 +136,7 @@ final class Thermals: ObservableObject {
             DispatchQueue.main.async {
                 self.error = message
                 self.applying = false
+                if level == nil, message == nil, self.mode == .auto { self.held = false }
                 if message != nil { self.mode = .auto }
             }
         }
@@ -197,6 +227,7 @@ struct ThermalsSection: View {
             temperatures
             if thermals.hasFans { fans }
         }
+        .onAppear { thermals.releaseLeftover() } // retries a release that failed
     }
 
     private var temperatures: some View {
@@ -284,7 +315,7 @@ private struct FanRow: View {
                 HStack {
                     Text(L10n.thermalsFan(fan.index + 1)).font(.system(size: 11))
                     Spacer()
-                    Text(fan.rpm > 0 ? "\(Int(fan.rpm)) rpm" : L10n.thermalsFanOff)
+                    Text(fan.rpm > 0 ? L10n.thermalsRPM(Int(fan.rpm)) : L10n.thermalsFanOff)
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }

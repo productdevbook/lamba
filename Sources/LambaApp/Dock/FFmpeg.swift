@@ -6,7 +6,7 @@ import Foundation
 enum FFmpeg {
     static let path: String? = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first { FileManager.default.isExecutableFile(atPath: $0) }
 
-    /// Encoder names, read once (in the background at first use is fine: it takes ~50 ms).
+    /// Encoder names, read once. Running ffmpeg blocks, so first use it off the main thread.
     static let encoders: Set<String> = {
         guard let path else { return [] }
         let process = Process()
@@ -24,17 +24,17 @@ enum FFmpeg {
         })
     }()
 
-    static func convert(_ source: URL, to output: URL, preset: MediaConverter.VideoPreset, progress: @escaping (Double) -> Void) async -> Result<Int64, Error> {
-        guard let path else { return .failure(Failure(errorDescription: "ffmpeg not found")) }
+    /// Up to 1920×1080, or 1080×1920 for portrait video; keeps the aspect ratio and never upscales.
+    private static let scale = "scale=w='if(gte(iw,ih),min(1920,iw),min(1080,iw))':h='if(gte(iw,ih),min(1080,ih),min(1920,ih))'"
+        + ":force_original_aspect_ratio=decrease:force_divisible_by=2"
+
+    /// Writes `output`, a temporary file of the caller's (`-y` must never point at anything else).
+    static func convert(_ source: URL, to output: URL, preset: MediaConverter.VideoPreset, run: ConversionRun, progress: @escaping (Double) -> Void) async throws {
+        guard let path else { throw MediaConverter.Failure(errorDescription: L10n.convertErrorNoFFmpeg) }
         let duration = (try? await AVURLAsset(url: source).load(.duration)).map(CMTimeGetSeconds) ?? 0
-        do {
-            try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-        } catch {
-            return .failure(error)
-        }
-        // Up to 1080p, keeps the aspect ratio and never upscales.
-        let scale = "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
         var arguments = ["-hide_banner", "-nostdin", "-y", "-i", source.path, "-vf", scale, "-progress", "pipe:1", "-nostats"]
+        // Converted files are usually shared: where they were filmed stays behind.
+        for key in ["location", "location-eng", "com.apple.quicktime.location.ISO6709"] { arguments += ["-metadata", "\(key)="] }
         switch preset {
         case .webm:
             arguments += ["-c:v", "libvpx-vp9", "-crf", "33", "-b:v", "0", "-row-mt", "1", "-c:a", "libopus", "-b:a", "96k"]
@@ -43,7 +43,7 @@ enum FFmpeg {
         }
         arguments.append(output.path)
 
-        return await withCheckedContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: path)
             process.arguments = arguments
@@ -62,21 +62,18 @@ enum FFmpeg {
             process.terminationHandler = { process in
                 pipe.fileHandleForReading.readabilityHandler = nil
                 if process.terminationStatus == 0 {
-                    continuation.resume(returning: .success(MediaConverter.fileSize(output)))
+                    continuation.resume()
                 } else {
-                    try? FileManager.default.removeItem(at: output)
-                    continuation.resume(returning: .failure(Failure(errorDescription: "ffmpeg failed (\(process.terminationStatus))")))
+                    continuation.resume(throwing: MediaConverter.Failure(errorDescription: L10n.convertErrorFFmpeg(Int(process.terminationStatus))))
                 }
             }
             do {
                 try process.run()
+                // The output is thrown away, so there is nothing for ffmpeg to finish.
+                run.onCancel { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
             } catch {
-                continuation.resume(returning: .failure(error))
+                continuation.resume(throwing: error)
             }
         }
-    }
-
-    private struct Failure: LocalizedError {
-        let errorDescription: String?
     }
 }

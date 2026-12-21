@@ -11,7 +11,11 @@ extension L10n {
     static let clipboardFooter = tr("clipboard.footer")
 }
 
-/// The last things copied (text and images), kept in memory only. Items that password managers
+extension Preferences {
+    static var dockClipboard: Bool { UserDefaults.standard.bool(forKey: Key.dockClipboard) }
+}
+
+/// The last things copied (text, images and files), kept in memory only. Items that password managers
 /// mark as concealed or transient are skipped.
 final class ClipboardHistory: ObservableObject {
     static let shared = ClipboardHistory()
@@ -23,6 +27,8 @@ final class ClipboardHistory: ObservableObject {
         let image: NSImage?
         /// The app that was in front when it was copied.
         let source: String?
+        /// Files copied in Finder; pasting an entry gives the files back, not their names.
+        var files: [URL] = []
 
         static func == (a: Item, b: Item) -> Bool { a.id == b.id }
     }
@@ -42,19 +48,29 @@ final class ClipboardHistory: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
+        // What was copied while history was off stays out of it.
+        changeCount = NSPasteboard.general.changeCount
         timer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in self?.poll() }
+    }
+
+    /// Turning the tile or the Dock off ends history and forgets what it held.
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if !items.isEmpty { items = [] }
     }
 
     func copy(_ item: Item) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        if let text = item.text { pasteboard.setString(text, forType: .string) }
+        if !item.files.isEmpty { pasteboard.writeObjects(item.files.map { $0 as NSURL }) }
+        else if let text = item.text { pasteboard.setString(text, forType: .string) }
         else if let image = item.image { pasteboard.writeObjects([image]) }
         ignoreChange = pasteboard.changeCount
         changeCount = pasteboard.changeCount
         // Copying again moves it to the top.
         items.removeAll { $0.id == item.id }
-        items.insert(Item(date: Date(), text: item.text, image: item.image, source: item.source), at: 0)
+        items.insert(Item(date: Date(), text: item.text, image: item.image, source: item.source, files: item.files), at: 0)
     }
 
     func remove(_ item: Item) { items.removeAll { $0.id == item.id } }
@@ -69,7 +85,13 @@ final class ClipboardHistory: ObservableObject {
         guard types.isDisjoint(with: Self.skippedTypes) else { return }
 
         let source = NSWorkspace.shared.frontmostApplication?.localizedName
-        if let text = pasteboard.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        // Files first: Finder also puts their names there as text.
+        let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL] ?? [])
+            .compactMap { $0.filePathURL }
+        if !files.isEmpty {
+            items.removeAll { $0.files == files }
+            items.insert(Item(date: Date(), text: nil, image: nil, source: source, files: files), at: 0)
+        } else if let text = pasteboard.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             items.removeAll { $0.text == text }
             items.insert(Item(date: Date(), text: text, image: nil, source: source), at: 0)
         } else if types.contains(NSPasteboard.PasteboardType.png.rawValue) || types.contains(NSPasteboard.PasteboardType.tiff.rawValue),
@@ -209,7 +231,9 @@ private struct ClipboardRow: View {
     }
 
     @ViewBuilder private var preview: some View {
-        if let image = item.image {
+        if let file = item.files.first {
+            Thumbnail(url: file, size: 36)
+        } else if let image = item.image {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -230,6 +254,7 @@ private struct ClipboardRow: View {
     }
 
     private var title: String {
+        if !item.files.isEmpty { return item.files.map(\.lastPathComponent).joined(separator: ", ") }
         if let text = item.text {
             return text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ⏎ ")
         }

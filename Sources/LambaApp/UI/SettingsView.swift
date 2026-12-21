@@ -157,6 +157,7 @@ private struct GeneralSettings: View {
                     .font(.system(size: 11))
                     .foregroundStyle(sleepError == nil ? Color.secondary : Theme.orange)
             }
+            DNDShortcutSettings()
             Section(L10n.pomodoroSection) {
                 Picker(L10n.defaultDuration, selection: $presetID) {
                     ForEach(PomodoroPreset.all) { Text(L10n.presetLabel($0)).tag($0.id) }

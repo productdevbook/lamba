@@ -1,5 +1,6 @@
 import AppKit
 import EventKit
+import LambaCore
 
 /// The next calendar event that starts within a few minutes (or has just started),
 /// with its video-call link when one is found.
@@ -24,11 +25,18 @@ final class MeetingMonitor: ObservableObject {
     private var timer: Timer?
     private var announced: Set<String> = []
     private var observer: NSObjectProtocol?
+    /// Set between `start()` and `stop()`; the permission answer can arrive after either.
+    private var wanted = false
+    private var requesting = false
 
     func start() {
-        guard timer == nil else { return }
+        wanted = true
+        guard timer == nil, !requesting else { return }
+        requesting = true
         requestAccess { [weak self] granted in
-            guard granted, let self else { return }
+            guard let self else { return }
+            self.requesting = false
+            guard granted, self.wanted, self.timer == nil else { return }
             self.refresh()
             let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in self?.refresh() }
             RunLoop.main.add(timer, forMode: .common)
@@ -40,6 +48,7 @@ final class MeetingMonitor: ObservableObject {
     }
 
     func stop() {
+        wanted = false
         timer?.invalidate()
         timer = nil
         if let observer { NotificationCenter.default.removeObserver(observer) }
@@ -87,7 +96,8 @@ final class MeetingMonitor: ObservableObject {
 
         let new = next.map {
             Meeting(
-                id: $0.eventIdentifier ?? $0.title,
+                // Occurrences of a recurring event share their identifier.
+                id: "\($0.eventIdentifier ?? $0.title ?? "")|\($0.startDate.timeIntervalSinceReferenceDate)",
                 title: $0.title ?? "",
                 start: $0.startDate,
                 end: $0.endDate,
@@ -103,17 +113,13 @@ final class MeetingMonitor: ObservableObject {
         }
     }
 
-    private static let callHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "facetime.apple.com", "whereby.com"]
-
     /// First Zoom/Meet/Teams/… link in the event's URL, location or notes.
     static func callLink(in event: EKEvent) -> URL? {
         let texts = [event.url?.absoluteString, event.location, event.notes].compactMap { $0 }
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
         for text in texts {
             let matches = detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
-            if let url = matches.compactMap(\.url).first(where: { url in
-                callHosts.contains { url.host?.hasSuffix($0) == true }
-            }) {
+            if let url = matches.compactMap(\.url).first(where: CallLink.matches) {
                 return url
             }
         }

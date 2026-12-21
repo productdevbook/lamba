@@ -79,6 +79,14 @@ final class DockWindowController {
             meetings.stop()
             AppleDock.restore()
         }
+        // Nothing keeps running (or holding the fans) for a tile that isn't shown.
+        let tiles = Preferences.dockEnabled && style != .classic
+        if !(tiles && Preferences.dockClipboard) { ClipboardHistory.shared.stop() }
+        if !(tiles && Preferences.dockSystemStatus) {
+            SystemStatus.shared.stop()
+            NetworkByApp.shared.stop()
+            Thermals.shared.release()
+        }
         position()
     }
 

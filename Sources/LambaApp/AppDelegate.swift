@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         ensureHelper()
         if !installer.isHelperCurrent { light.reportHelperMissing() }
+        Thermals.shared.releaseLeftover()
         startServer()
         router.tunnels = tunnels
         model.tunnels = tunnels
@@ -85,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Last, so nothing above takes them over again.
         KeyboardLight.shared.restore()
         CapsLockLight.shared.restore()
+        MediaConverter.shared.cancel()
     }
 
     /// First run explains the password prompt before it appears; later runs (e.g. after an update

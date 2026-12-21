@@ -14,10 +14,10 @@ final class HelperInstaller {
 
         var description: String {
             switch self {
-            case let .missingResource(name): return "Missing resource in app bundle: \(name)"
+            case let .missingResource(name): return L10n.helperMissingResource(name)
             case .cancelled: return "Cancelled"
             case let .scriptFailed(message): return message
-            case .helperDidNotStart: return "The helper was installed but did not start."
+            case .helperDidNotStart: return L10n.helperDidNotStart
             }
         }
     }

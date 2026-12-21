@@ -26,6 +26,7 @@ final class NowPlayingMonitor: ObservableObject {
     @Published private(set) var track: Track?
     private var observers: [NSObjectProtocol] = []
     private var hideWorkItem: DispatchWorkItem?
+    private var quitObserver: NSObjectProtocol?
 
     init() {
         let center = DistributedNotificationCenter.default()
@@ -34,10 +35,18 @@ final class NowPlayingMonitor: ObservableObject {
                 self?.update(player: player, info: note.userInfo ?? [:])
             })
         }
+        // A player that crashed or was force quit never says "Stopped".
+        quitObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if app?.bundleIdentifier == self?.track?.player.rawValue { self?.track = nil }
+        }
     }
 
     deinit {
         observers.forEach(DistributedNotificationCenter.default().removeObserver)
+        if let quitObserver { NSWorkspace.shared.notificationCenter.removeObserver(quitObserver) }
     }
 
     private func update(player: Player, info: [AnyHashable: Any]) {
@@ -80,6 +89,11 @@ final class NowPlayingMonitor: ObservableObject {
 
     private func send(_ command: String) {
         guard let player = track?.player else { return }
+        // "tell application" would launch a player that has quit.
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.rawValue).isEmpty else {
+            track = nil
+            return
+        }
         let source = "tell application id \"\(player.rawValue)\" to \(command)"
         DispatchQueue.global(qos: .userInitiated).async { OSAScript.run(source) }
     }

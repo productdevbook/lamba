@@ -339,10 +339,13 @@ private struct TogglesRow: View {
             tile(toggles.micMuted == true ? "mic.slash.fill" : "mic.fill", L10n.togglesMic, on: toggles.micMuted == true, tint: .red, action: toggles.toggleMic)
                 .disabled(toggles.micMuted == nil)
                 .opacity(toggles.micMuted == nil ? 0.4 : 1)
+            tile("moon.fill", L10n.togglesDND, help: toggles.dndAvailable ? nil : L10n.togglesDNDNoShortcut, on: toggles.dnd, tint: .indigo, action: toggles.toggleDND)
+                .disabled(!toggles.dndAvailable)
+                .opacity(toggles.dndAvailable ? 1 : 0.4)
         }
     }
 
-    private func tile(_ symbol: String, _ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
+    private func tile(_ symbol: String, _ title: String, help: String? = nil, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: symbol)
@@ -350,14 +353,15 @@ private struct TogglesRow: View {
                     .foregroundStyle(on ? tint : .secondary)
                 Text(title)
                     .font(.system(size: 9.5, weight: .medium))
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? tint.opacity(0.18) : Theme.cardBackground))
         }
         .buttonStyle(PressableStyle())
-        .help(title)
+        .help(help ?? title)
     }
 }
 

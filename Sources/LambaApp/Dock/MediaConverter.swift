@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import ImageIO
+import LambaCore
 import SwiftUI
 import UniformTypeIdentifiers
 import libwebp
@@ -29,6 +30,78 @@ extension L10n {
     static let convertNothing = tr("convert.nothing")
     static let convertFooter = tr("convert.footer")
     static func convertCount(_ images: Int, _ videos: Int) -> String { format("convert.count", images, videos) }
+    static let convertCancel = tr("convert.cancel")
+    static let convertCancelled = tr("convert.cancelled")
+    static let convertScanning = tr("convert.scanning")
+    static func convertWaiting(_ count: Int) -> String { format("convert.waiting", count) }
+    static let convertNext = tr("convert.next")
+    static let convertErrorUnreadable = tr("convert.error.unreadable")
+    static func convertErrorWrite(_ type: String) -> String { format("convert.error.write", type) }
+    static let convertErrorPixels = tr("convert.error.pixels")
+    static let convertErrorSave = tr("convert.error.save")
+    static let convertErrorWebP = tr("convert.error.webp")
+    static let convertErrorAnimated = tr("convert.error.animated")
+    static let convertErrorVideo = tr("convert.error.video")
+    static let convertErrorExport = tr("convert.error.export")
+    static let convertErrorNoFFmpeg = tr("convert.error.ffmpegMissing")
+    static func convertErrorFFmpeg(_ status: Int) -> String { format("convert.error.ffmpeg", status) }
+    static func helperMissingResource(_ name: String) -> String { format("helper.error.missingResource", name) }
+    static var helperDidNotStart: String { tr("helper.error.didNotStart") }
+}
+
+/// What one batch has in flight, so Cancel and quitting can stop it and remove the partial file.
+final class ConversionRun: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var temporary: URL?
+    private var stop: (() -> Void)?
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    func begin(writing temporary: URL) throws {
+        try lock.withLock {
+            if cancelled { throw CancellationError() }
+            self.temporary = temporary
+        }
+    }
+
+    /// How to stop the encoder that is writing; called right away if the batch is already cancelled.
+    func onCancel(_ stop: @escaping () -> Void) {
+        lock.withLock {
+            self.stop = stop
+            if cancelled { stop() }
+        }
+    }
+
+    /// Gives the finished file its name, never replacing another file.
+    func keep(as wanted: URL) throws -> URL {
+        try lock.withLock {
+            guard !cancelled, let temporary else { throw CancellationError() }
+            let output = try OutputFile.move(temporary, to: wanted)
+            self.temporary = nil
+            stop = nil
+            return output
+        }
+    }
+
+    /// Removes the unfinished file; only ever a temporary one of ours.
+    func discard() {
+        lock.withLock { removeTemporary() }
+    }
+
+    func cancel() {
+        lock.withLock {
+            cancelled = true
+            stop?()
+            removeTemporary()
+        }
+    }
+
+    private func removeTemporary() {
+        if let temporary { try? FileManager.default.removeItem(at: temporary) }
+        temporary = nil
+        stop = nil
+    }
 }
 
 /// Shrinks and converts images (ImageIO) and videos (AVFoundation). Results go to ~/Downloads,
@@ -103,6 +176,7 @@ final class MediaConverter: ObservableObject {
         }
 
         /// AV1 and WebM only when Homebrew's ffmpeg is installed with their encoders.
+        /// Asks ffmpeg the first time, so call it off the main thread.
         static var available: [VideoPreset] {
             let encoders = FFmpeg.encoders
             return allCases.filter { preset in
@@ -118,7 +192,8 @@ final class MediaConverter: ObservableObject {
     struct Job: Identifiable, Equatable {
         let id = UUID()
         let source: URL
-        let output: URL
+        /// The planned name; the actual one once the job is done.
+        var output: URL
         let isVideo: Bool
         var progress: Double = 0
         var resultSize: Int64?
@@ -143,8 +218,14 @@ final class MediaConverter: ObservableObject {
     @Published var videoPreset: VideoPreset = .smaller
     @Published private(set) var jobs: [Job] = []
     @Published private(set) var isRunning = false
+    @Published private(set) var isScanning = false
+    /// Dropped while a batch was running; loaded by `clear()` afterwards.
+    @Published private(set) var waiting: [URL] = []
+    @Published private(set) var videoPresets = VideoPreset.allCases.filter { !$0.usesFFmpeg }
 
     private var files: [Input] = []
+    private var scan = 0
+    private var run: ConversionRun?
     /// `LAMBA_CONVERT_OUT` redirects the output for development.
     let outputRoot = ProcessInfo.processInfo.environment["LAMBA_CONVERT_OUT"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
@@ -152,23 +233,59 @@ final class MediaConverter: ObservableObject {
     var hasWork: Bool { imageCount + videoCount > 0 }
     var isFinished: Bool { !jobs.isEmpty && jobs.allSatisfy(\.isDone) }
 
-    func set(_ urls: [URL]) {
-        guard !isRunning else { return }
-        jobs = []
-        inputs = urls
-        files = urls.flatMap(Self.expand)
-        imageCount = files.filter { Self.isImage($0.file) }.count
-        videoCount = files.filter { Self.isVideo($0.file) }.count
+    private init() {
+        // Listing ffmpeg's encoders runs a process: never on the main thread, and not in a view body.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let presets = VideoPreset.available
+            DispatchQueue.main.async { self.videoPresets = presets }
+        }
     }
 
+    func set(_ urls: [URL]) {
+        if isRunning {
+            waiting += urls
+        } else {
+            load(waiting + urls)
+        }
+    }
+
+    /// Forgets the batch and picks up what was dropped while it ran.
     func clear() {
         guard !isRunning else { return }
-        set([])
+        load(waiting)
+    }
+
+    /// Folders are walked in the background; a newer drop replaces an unfinished walk.
+    private func load(_ urls: [URL]) {
+        scan += 1
+        let current = scan
+        waiting = []
+        jobs = []
+        inputs = urls
+        show([])
+        isScanning = !urls.isEmpty
+        guard isScanning else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let found = urls.flatMap(Self.expand)
+            DispatchQueue.main.async {
+                guard current == self.scan else { return }
+                self.show(found)
+                self.isScanning = false
+            }
+        }
+    }
+
+    private func show(_ found: [Input]) {
+        files = found
+        imageCount = found.filter { Self.isImage($0.file) }.count
+        videoCount = found.filter { Self.isVideo($0.file) }.count
     }
 
     func start() {
         guard hasWork, !isRunning else { return }
         isRunning = true
+        let run = ConversionRun()
+        self.run = run
         var reserved = Set<String>()
         jobs = files.compactMap { input in
             let isVideo = Self.isVideo(input.file)
@@ -180,26 +297,52 @@ final class MediaConverter: ObservableObject {
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             for job in await self.currentJobs() {
-                let result: Result<Int64, Error>
-                if job.isVideo {
-                    result = await Self.convertVideo(job.source, to: job.output, preset: settings.3) { progress in
-                        Task { @MainActor in self.update(job.id) { $0.progress = progress } }
+                if run.isCancelled { break }
+                let result: Result<URL, Error>
+                do {
+                    let temporary = OutputFile.temporary(for: job.output)
+                    try FileManager.default.createDirectory(at: temporary.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try run.begin(writing: temporary)
+                    if job.isVideo {
+                        try await Self.convertVideo(job.source, to: temporary, preset: settings.3, run: run) { progress in
+                            Task { @MainActor in self.update(job.id) { if !$0.isDone { $0.progress = progress } } }
+                        }
+                    } else {
+                        try Self.convertImage(job.source, to: temporary, format: settings.0, maxPixels: settings.1, quality: settings.2)
                     }
-                } else {
-                    result = Result { try Self.convertImage(job.source, to: job.output, format: settings.0, maxPixels: settings.1, quality: settings.2) }
+                    result = .success(try run.keep(as: job.output))
+                } catch {
+                    run.discard()
+                    result = .failure(error)
                 }
                 await MainActor.run {
+                    guard self.run === run else { return }
                     self.update(job.id) {
                         $0.progress = 1
                         switch result {
-                        case let .success(size): $0.resultSize = size
+                        case let .success(output):
+                            $0.output = output
+                            $0.resultSize = Self.fileSize(output)
                         case let .failure(error): $0.error = error.localizedDescription
                         }
                     }
                 }
             }
-            await MainActor.run { self.isRunning = false }
+            await MainActor.run {
+                guard self.run === run else { return }
+                self.run = nil
+                self.isRunning = false
+            }
         }
+    }
+
+    /// Stops the batch and removes the unfinished file. Also called when Lamba quits.
+    func cancel() {
+        guard let run else { return }
+        run.cancel()
+        self.run = nil
+        for index in jobs.indices where !jobs[index].isDone { jobs[index].error = L10n.convertCancelled }
+        isRunning = false
     }
 
     func showResults() {
@@ -229,14 +372,9 @@ final class MediaConverter: ObservableObject {
         } else {
             ext = Self.imageType(for: input.file, format: imageFormat).preferredFilenameExtension ?? "jpg"
         }
-        var candidate = directory.appendingPathComponent("\(base).\(ext)")
-        var number = 2
-        while FileManager.default.fileExists(atPath: candidate.path) || reserved.contains(candidate.path) || candidate.standardizedFileURL == input.file.standardizedFileURL {
-            candidate = directory.appendingPathComponent("\(base) \(number).\(ext)")
-            number += 1
-        }
-        reserved.insert(candidate.path)
-        return candidate
+        let output = OutputFile.free(directory.appendingPathComponent("\(base).\(ext)"), reserved: reserved)
+        reserved.insert(OutputFile.key(output))
+        return output
     }
 
     // MARK: Inputs
@@ -271,12 +409,17 @@ final class MediaConverter: ObservableObject {
 
     // MARK: Converting
 
-    private struct Failure: LocalizedError {
+    struct Failure: LocalizedError {
         let errorDescription: String?
     }
 
-    private static func convertImage(_ source: URL, to output: URL, format: ImageFormat, maxPixels: Int, quality: Double) throws -> Int64 {
-        guard let imageSource = CGImageSourceCreateWithURL(source as CFURL, nil) else { throw Failure(errorDescription: "Unreadable image") }
+    private static func convertImage(_ source: URL, to output: URL, format: ImageFormat, maxPixels: Int, quality: Double) throws {
+        guard let imageSource = CGImageSourceCreateWithURL(source as CFURL, nil) else { throw Failure(errorDescription: L10n.convertErrorUnreadable) }
+        // Only one frame is written, so don't turn an animation or a multi-page scan into a still.
+        let multiFrame: [UTType] = [.gif, .png, .webP, .tiff]
+        if CGImageSourceGetCount(imageSource) > 1, let kind = CGImageSourceGetType(imageSource).flatMap({ UTType($0 as String) }), multiFrame.contains(kind) {
+            throw Failure(errorDescription: L10n.convertErrorAnimated)
+        }
         let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any] ?? [:]
         let width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
         let height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
@@ -290,27 +433,45 @@ final class MediaConverter: ObservableObject {
             kCGImageSourceThumbnailMaxPixelSize: resize ? maxPixels : max(longest, 1),
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) else {
-            throw Failure(errorDescription: "Unreadable image")
+            throw Failure(errorDescription: L10n.convertErrorUnreadable)
         }
 
         let type = imageType(for: source, format: format)
-        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var outProperties = metadata(from: properties)
         if type == .webP {
-            try writeWebP(image, to: output, quality: quality)
-            return fileSize(output)
+            try writeWebP(image, to: output, quality: quality, metadata: outProperties)
+            return
         }
         guard let destination = CGImageDestinationCreateWithURL(output as CFURL, type.identifier as CFString, 1, nil) else {
-            throw Failure(errorDescription: "Can't write \(type.preferredFilenameExtension ?? "image")")
+            throw Failure(errorDescription: L10n.convertErrorWrite(type.preferredFilenameExtension ?? "?"))
         }
-        var outProperties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        outProperties[kCGImageDestinationLossyCompressionQuality] = quality
         if let color = properties[kCGImagePropertyProfileName] { outProperties[kCGImagePropertyProfileName] = color }
         CGImageDestinationAddImage(destination, image, outProperties as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw Failure(errorDescription: "Couldn't save") }
-        return fileSize(output)
+        guard CGImageDestinationFinalize(destination) else { throw Failure(errorDescription: L10n.convertErrorSave) }
+    }
+
+    /// Capture date and camera travel with the picture. Where it was taken (GPS) deliberately
+    /// doesn't: converted files are usually shared.
+    private static func metadata(from properties: [CFString: Any]) -> [CFString: Any] {
+        var kept: [CFString: Any] = [:]
+        if var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+            // These describe the source's pixels, which may be resized and rotated.
+            for key in [kCGImagePropertyExifPixelXDimension, kCGImagePropertyExifPixelYDimension, kCGImagePropertyExifSubjectArea, kCGImagePropertyExifSubjectLocation] {
+                exif[key] = nil
+            }
+            kept[kCGImagePropertyExifDictionary] = exif
+        }
+        if var tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            tiff[kCGImagePropertyTIFFOrientation] = 1
+            kept[kCGImagePropertyTIFFDictionary] = tiff
+        }
+        if !kept.isEmpty { kept[kCGImagePropertyOrientation] = 1 }
+        return kept
     }
 
     /// libwebp, lossy at the chosen quality (100 % is lossless).
-    private static func writeWebP(_ image: CGImage, to output: URL, quality: Double) throws {
+    private static func writeWebP(_ image: CGImage, to output: URL, quality: Double, metadata: [CFString: Any]) throws {
         let width = image.width, height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
@@ -319,30 +480,62 @@ final class MediaConverter: ObservableObject {
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn else { throw Failure(errorDescription: "Couldn't read the pixels") }
+        guard drawn else { throw Failure(errorDescription: L10n.convertErrorPixels) }
+        Pixels.unpremultiply(&pixels)
         var encoded: UnsafeMutablePointer<UInt8>?
         let size = quality >= 0.999
             ? WebPEncodeLosslessRGBA(pixels, Int32(width), Int32(height), Int32(width * 4), &encoded)
             : WebPEncodeRGBA(pixels, Int32(width), Int32(height), Int32(width * 4), Float(quality * 100), &encoded)
         defer { WebPFree(encoded) }
-        guard size > 0, let encoded else { throw Failure(errorDescription: "WebP encoding failed") }
-        try Data(bytes: encoded, count: size).write(to: output)
+        guard size > 0, let encoded else { throw Failure(errorDescription: L10n.convertErrorWebP) }
+        let data = Data(bytes: encoded, count: size)
+        try (exifBlock(metadata).flatMap { addExif($0, to: data) } ?? data).write(to: output)
     }
 
-    private static func convertVideo(_ source: URL, to output: URL, preset: VideoPreset, progress: @escaping (Double) -> Void) async -> Result<Int64, Error> {
-        if preset.usesFFmpeg { return await FFmpeg.convert(source, to: output, preset: preset, progress: progress) }
+    /// ImageIO builds the Exif block: from a one-pixel JPEG carrying the same metadata.
+    private static func exifBlock(_ metadata: [CFString: Any]) -> Data? {
+        let jpeg = NSMutableData()
+        guard !metadata.isEmpty,
+              let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+              let pixel = context.makeImage(),
+              let destination = CGImageDestinationCreateWithData(jpeg, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, pixel, metadata as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return JPEGSegments.exif(in: jpeg as Data)
+    }
+
+    private static func addExif(_ exif: Data, to webp: Data) -> Data? {
+        webp.withUnsafeBytes { image in
+            exif.withUnsafeBytes { block -> Data? in
+                guard let mux = WebPMuxNew() else { return nil }
+                defer { WebPMuxDelete(mux) }
+                var imageData = WebPData(bytes: image.bindMemory(to: UInt8.self).baseAddress, size: image.count)
+                var exifData = WebPData(bytes: block.bindMemory(to: UInt8.self).baseAddress, size: block.count)
+                var assembled = WebPData(bytes: nil, size: 0)
+                defer { WebPDataClear(&assembled) }
+                guard WebPMuxSetImage(mux, &imageData, 0) == WEBP_MUX_OK,
+                      WebPMuxSetChunk(mux, "EXIF", &exifData, 0) == WEBP_MUX_OK,
+                      WebPMuxAssemble(mux, &assembled) == WEBP_MUX_OK, let bytes = assembled.bytes else { return nil }
+                return Data(bytes: bytes, count: assembled.size)
+            }
+        }
+    }
+
+    private static func convertVideo(_ source: URL, to output: URL, preset: VideoPreset, run: ConversionRun, progress: @escaping (Double) -> Void) async throws {
+        if preset.usesFFmpeg { return try await FFmpeg.convert(source, to: output, preset: preset, run: run, progress: progress) }
         let asset = AVURLAsset(url: source)
         guard let session = AVAssetExportSession(asset: asset, presetName: preset.exportPreset) else {
-            return .failure(Failure(errorDescription: "This video can't be converted"))
-        }
-        do {
-            try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-        } catch {
-            return .failure(error)
+            throw Failure(errorDescription: L10n.convertErrorVideo)
         }
         session.outputURL = output
         session.outputFileType = .mp4
         session.shouldOptimizeForNetworkUse = true
+        // Keeps the capture date and camera but not where it was filmed.
+        session.metadata = ((try? await asset.load(.metadata)) ?? []).filter { item in
+            item.commonKey != .commonKeyLocation && item.identifier?.rawValue.lowercased().contains("location") != true
+        }
+        run.onCancel { session.cancelExport() }
 
         let ticker = Task {
             while !Task.isCancelled {
@@ -352,9 +545,7 @@ final class MediaConverter: ObservableObject {
         }
         await session.export()
         ticker.cancel()
-        if session.status == .completed { return .success(fileSize(output)) }
-        try? FileManager.default.removeItem(at: output)
-        return .failure(session.error ?? Failure(errorDescription: "Export failed"))
+        guard session.status == .completed else { throw session.error ?? Failure(errorDescription: L10n.convertErrorExport) }
     }
 
     static func fileSize(_ url: URL) -> Int64 {
@@ -421,20 +612,34 @@ struct ConvertPopover: View {
             header
             if !converter.jobs.isEmpty {
                 results
+            } else if converter.isScanning {
+                scanning
             } else if converter.hasWork {
                 options
             } else {
-                VStack(spacing: 8) {
-                    Image(systemName: "square.and.arrow.down.on.square").font(.system(size: 24)).foregroundStyle(.secondary)
-                    Text(converter.inputs.isEmpty ? L10n.convertDropHint : L10n.convertNothing)
-                        .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, minHeight: 100)
+                empty
             }
             Text(L10n.convertFooter).font(.system(size: 10.5)).foregroundStyle(.tertiary)
         }
         .padding(14)
         .frame(width: 320)
+    }
+
+    private var scanning: some View {
+        VStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(L10n.convertScanning).font(.system(size: 12)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 100)
+    }
+
+    private var empty: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "square.and.arrow.down.on.square").font(.system(size: 24)).foregroundStyle(.secondary)
+            Text(converter.inputs.isEmpty ? L10n.convertDropHint : L10n.convertNothing)
+                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: 100)
     }
 
     private var header: some View {
@@ -485,7 +690,7 @@ struct ConvertPopover: View {
         if converter.videoCount > 0 {
             section(L10n.convertVideos) {
                 Picker("", selection: $converter.videoPreset) {
-                    ForEach(MediaConverter.VideoPreset.available) { Text($0.title).tag($0) }
+                    ForEach(converter.videoPresets) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
@@ -514,25 +719,42 @@ struct ConvertPopover: View {
                 }
             }
             .frame(height: min(CGFloat(converter.jobs.count) * 40, 280))
-            if converter.isFinished {
-                HStack {
-                    Label(L10n.convertDone, systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.green)
-                    Spacer()
-                    Button(L10n.convertClear, action: converter.clear).buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    Button(action: {
-                        DockPopover.shared.close()
-                        converter.showResults()
-                    }) {
-                        Text(L10n.convertShow)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Capsule().fill(Color.white.opacity(0.12)))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
+            if !converter.waiting.isEmpty {
+                Text(L10n.convertWaiting(converter.waiting.count)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
+            if converter.isRunning {
+                runningBar
+            } else if converter.isFinished {
+                finishedBar
+            }
+        }
+    }
+
+    private var runningBar: some View {
+        HStack {
+            Spacer()
+            Button(L10n.convertCancel, action: converter.cancel).buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(.secondary)
+        }
+    }
+
+    private var finishedBar: some View {
+        HStack {
+            Label(L10n.convertDone, systemImage: "checkmark.circle.fill")
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.green)
+            Spacer()
+            Button(converter.waiting.isEmpty ? L10n.convertClear : L10n.convertNext, action: converter.clear)
+                .buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(.secondary)
+            Button(action: {
+                DockPopover.shared.close()
+                converter.showResults()
+            }) {
+                Text(L10n.convertShow)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Capsule().fill(Color.white.opacity(0.12)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
         }
     }
 

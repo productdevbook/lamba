@@ -52,7 +52,26 @@ final class NetworkByApp: ObservableObject {
     private var queryDescriptions: Query?
 
     func start() {
-        guard manager == nil, let library = dlopen("/System/Library/PrivateFrameworks/NetworkStatistics.framework/NetworkStatistics", RTLD_LAZY) else { return }
+        guard timer == nil else { return }
+        if manager == nil { connect() }
+        guard manager != nil else { return }
+        // Bytes moved while stopped don't count: the next counts are a new baseline.
+        queue.async {
+            self.primed = false
+            self.pending = [:]
+        }
+        poll()
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.poll() }
+    }
+
+    /// Stops querying. The private manager stays; tearing it down isn't worth the risk.
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func connect() {
+        guard let library = dlopen("/System/Library/PrivateFrameworks/NetworkStatistics.framework/NetworkStatistics", RTLD_LAZY) else { return }
         func symbol<T>(_ name: String, _: T.Type) -> T? { dlsym(library, name).map { unsafeBitCast($0, to: T.self) } }
         func key(_ name: String) -> String? { dlsym(library, name)?.assumingMemoryBound(to: CFString.self).pointee as String? }
         guard let create = symbol("NStatManagerCreate", Create.self),
@@ -71,8 +90,6 @@ final class NetworkByApp: ObservableObject {
         addTCP(manager, 0, 0)
         addUDP(manager, 0, 0)
         self.manager = manager
-        poll()
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.poll() }
     }
 
     // MARK: On `queue`
