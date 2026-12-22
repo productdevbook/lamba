@@ -34,8 +34,9 @@ final class QuickToggles: ObservableObject {
     /// Only the newest read counts: an older one may predate a toggle.
     private var micRead = 0
     @Published private(set) var dnd = false
-    /// Both shortcuts are chosen in Settings.
+    /// Both shortcuts are chosen in Settings, or Lamba's own one is installed.
     @Published private(set) var dndAvailable = false
+    private var dndSetup: Timer?
 
     init() {
         refresh()
@@ -47,7 +48,8 @@ final class QuickToggles: ObservableObject {
         keepAwake = KeepAwake.isOn
         let defaults = UserDefaults.standard
         dnd = defaults.bool(forKey: Preferences.Key.dndOn)
-        dndAvailable = [Preferences.Key.dndShortcutOn, Preferences.Key.dndShortcutOff].allSatisfy { !(defaults.string(forKey: $0) ?? "").isEmpty }
+        dndAvailable = DNDShortcut.isCustom || DNDShortcut.wasInstalled
+        if !DNDShortcut.isCustom { checkDND() }
         objectWillChange.send()
         SystemSleep.read { [weak self] in self?.sleepDisabled = $0 }
     }
@@ -90,11 +92,73 @@ final class QuickToggles: ObservableObject {
     }
 
     func toggleDND() {
-        guard dndAvailable else { return }
+        guard dndAvailable else { return setUpDND() }
         dnd.toggle()
-        let defaults = UserDefaults.standard
-        defaults.set(dnd, forKey: Preferences.Key.dndOn)
-        ShortcutsRunner.run(defaults.string(forKey: dnd ? Preferences.Key.dndShortcutOn : Preferences.Key.dndShortcutOff) ?? "")
+        UserDefaults.standard.set(dnd, forKey: Preferences.Key.dndOn)
+        DNDShortcut.run(on: dnd)
+    }
+
+    /// Opens the shortcut for the user to add, and watches for it for two minutes.
+    private func setUpDND() {
+        DNDShortcut.install()
+        dndSetup?.invalidate()
+        let end = Date().addingTimeInterval(120)
+        dndSetup = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            guard let self, !self.dndAvailable, Date() < end else { return timer.invalidate() }
+            self.checkDND()
+        }
+    }
+
+    private func checkDND() {
+        DNDShortcut.check { [weak self] installed in
+            guard let self, self.dndAvailable != installed, !DNDShortcut.isCustom else { return }
+            self.dndAvailable = installed
+        }
+    }
+}
+
+/// The shortcut behind the Do Not Disturb toggle: macOS has no public API to turn a Focus on.
+///
+/// Lamba brings one (`scripts/dnd-shortcut.py`) that the user adds with one click. Two shortcuts
+/// chosen in Settings replace it, e.g. for another Focus.
+enum DNDShortcut {
+    /// Also the file's name: Shortcuts names an added shortcut after its file.
+    private static let name = "Lamba DND"
+    private static let installedKey = "dndShortcutInstalled"
+
+    private static func chosen(_ key: String) -> String { UserDefaults.standard.string(forKey: key) ?? "" }
+
+    static var isCustom: Bool {
+        !chosen(Preferences.Key.dndShortcutOn).isEmpty && !chosen(Preferences.Key.dndShortcutOff).isEmpty
+    }
+
+    /// As of the last `check`.
+    static var wasInstalled: Bool { UserDefaults.standard.bool(forKey: installedKey) }
+
+    static func check(_ completion: @escaping (Bool) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            ShortcutsRunner.invalidateCache()
+            let installed = ShortcutsRunner.list().contains(name)
+            DispatchQueue.main.async {
+                if wasInstalled != installed { UserDefaults.standard.set(installed, forKey: installedKey) }
+                completion(installed)
+            }
+        }
+    }
+
+    /// Shows it in the Shortcuts app, where the user confirms with "Add Shortcut".
+    static func install() {
+        guard let file = Bundle.main.url(forResource: name, withExtension: "shortcut") else { return }
+        DockPopover.shared.close()
+        NSWorkspace.shared.open(file)
+    }
+
+    static func run(on: Bool) {
+        if isCustom {
+            ShortcutsRunner.run(chosen(on ? Preferences.Key.dndShortcutOn : Preferences.Key.dndShortcutOff))
+        } else {
+            ShortcutsRunner.run(name, input: on ? "on" : "off")
+        }
     }
 }
 
@@ -102,9 +166,25 @@ final class QuickToggles: ObservableObject {
 struct DNDShortcutSettings: View {
     @AppStorage(Preferences.Key.dndShortcutOn) private var on = ""
     @AppStorage(Preferences.Key.dndShortcutOff) private var off = ""
+    @State private var isInstalled = DNDShortcut.wasInstalled
+
+    private var setupRow: some View {
+        LabeledContent(L10n.ctxDndOwn) {
+            if isInstalled {
+                Label(L10n.ctxDndReady, systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+            } else {
+                Button(L10n.ctxDndSetup, action: DNDShortcut.install)
+            }
+        }
+    }
+
+    private func check() { DNDShortcut.check { isInstalled = $0 } }
 
     var body: some View {
         Section {
+            setupRow
+                .onAppear(perform: check)
+                .onWindowBecomesKey(hosting: SettingsView.self, perform: check)
             LabeledContent(L10n.ctxDndOn) { ShortcutPicker(selection: $on) }
             LabeledContent(L10n.ctxDndOff) { ShortcutPicker(selection: $off) }
         } header: {
@@ -165,8 +245,7 @@ private struct TogglesPopover: View {
 
     private var dndTile: some View {
         let state = !toggles.dndAvailable ? L10n.togglesDNDNoShortcut : toggles.dnd ? L10n.togglesOn : L10n.togglesOff
-        return tile("moon.fill", L10n.togglesDND, state, on: toggles.dnd, tint: .indigo, action: toggles.toggleDND)
-            .disabled(!toggles.dndAvailable)
+        return tile("moon.fill", L10n.togglesDND, state, on: toggles.dndAvailable && toggles.dnd, tint: .indigo, action: toggles.toggleDND)
     }
 
     private func tile(_ symbol: String, _ title: String, _ state: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {

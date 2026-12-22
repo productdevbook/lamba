@@ -402,9 +402,8 @@ private struct TogglesRow: View {
             tile(toggles.micMuted == true ? "mic.slash.fill" : "mic.fill", L10n.togglesMic, on: toggles.micMuted == true, tint: .red, action: toggles.toggleMic)
                 .disabled(toggles.micMuted == nil)
                 .opacity(toggles.micMuted == nil ? 0.4 : 1)
-            tile("moon.fill", L10n.togglesDND, help: toggles.dndAvailable ? nil : L10n.togglesDNDNoShortcut, on: toggles.dnd, tint: .indigo, action: toggles.toggleDND)
-                .disabled(!toggles.dndAvailable)
-                .opacity(toggles.dndAvailable ? 1 : 0.4)
+            tile("moon.fill", L10n.togglesDND, help: toggles.dndAvailable ? nil : L10n.togglesDNDNoShortcut, on: toggles.dndAvailable && toggles.dnd, tint: .indigo, action: toggles.toggleDND)
+                .opacity(toggles.dndAvailable ? 1 : 0.6)
         }
     }
 

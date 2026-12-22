@@ -3,6 +3,7 @@
 #
 # Set SIGN_IDENTITY="Developer ID Application: …" for a release build (hardened runtime, secure
 # timestamp, entitlements); without it the app is ad-hoc signed (fine for local use only).
+# SIGN_KEYCHAIN=<path> picks the keychain when several hold the identity (codesign tries a locked one).
 # VERSION=1.2.3 and BUILD=<number> override the bundle's version for this build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,6 +26,7 @@ cp "$BIN/LambaApp" "$APP/Contents/MacOS/Lamba"
 cp "$BIN/LambaHelper" "$APP/Contents/Resources/dev.hamur.lamba.helper"
 cp "$BIN/lamba" "$APP/Contents/Resources/lamba"
 cp Support/lamba-hook "$APP/Contents/Resources/lamba-hook"
+cp "Support/Lamba DND.shortcut" "$APP/Contents/Resources/"
 cp Support/dev.hamur.lamba.helper.plist Support/install-helper.sh Support/uninstall.sh Support/AppIcon.icns "$APP/Contents/Resources/"
 # Sparkle (automatic updates); the app's rpath points at Contents/Frameworks.
 ditto "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
@@ -35,6 +37,7 @@ cp -R Support/Localization/*.lproj "$APP/Contents/Resources/"
 IDENTITY="${SIGN_IDENTITY:--}"
 SIGN_FLAGS=(--force --sign "$IDENTITY")
 [ "$IDENTITY" != "-" ] && SIGN_FLAGS+=(--options runtime --timestamp)
+[ -n "${SIGN_KEYCHAIN:-}" ] && SIGN_FLAGS+=(--keychain "$SIGN_KEYCHAIN")
 
 # Inside out: Sparkle's helpers, then the framework, the bundled tools, and the app last.
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"

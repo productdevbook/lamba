@@ -133,9 +133,12 @@
 "ctxset.displayName" = "Bildschirmname";
 "ctxset.displayOther" = "Andere …";
 "ctxset.displayPick" = "Verbundene Bildschirme";
-"ctxset.dnd.footer" = "macOS hat keine öffentliche Fokus-API, daher führt Lamba dafür einen Kurzbefehl aus. Lege zwei Kurzbefehle an (Fokus ein / aus) und wähle sie hier.";
-"ctxset.dnd.off" = "Kurzbefehl zum Ausschalten";
-"ctxset.dnd.on" = "Kurzbefehl zum Einschalten";
+"ctxset.dnd.footer" = "macOS lässt nur Kurzbefehle „Nicht stören“ einschalten. „Einrichten“ öffnet den Kurzbefehl von Lamba; klicke dort einmal auf „Kurzbefehl hinzufügen“. Für einen anderen Fokus wähle zwei eigene Kurzbefehle.";
+"ctxset.dnd.off" = "Eigener Kurzbefehl zum Ausschalten";
+"ctxset.dnd.on" = "Eigener Kurzbefehl zum Einschalten";
+"ctxset.dnd.own" = "Kurzbefehl von Lamba";
+"ctxset.dnd.ready" = "Bereit";
+"ctxset.dnd.setup" = "Einrichten …";
 "ctxset.dnd.title" = "Nicht-stören-Schalter";
 "ctxset.flash" = "LED-Blinken";
 "ctxset.flashGreen" = "Grün";
@@ -395,7 +398,7 @@
 "toggles.button" = "Schnellschalter";
 "toggles.darkMode" = "Dunkelmodus";
 "toggles.dnd" = "Nicht stören";
-"toggles.dnd.noShortcut" = "Kurzbefehle in den Einstellungen wählen";
+"toggles.dnd.noShortcut" = "Zum Einrichten klicken";
 "toggles.keepAwake" = "Wachhalten";
 "toggles.mic" = "Mikrofon";
 "toggles.mic.unavailable" = "Nicht verfügbar";

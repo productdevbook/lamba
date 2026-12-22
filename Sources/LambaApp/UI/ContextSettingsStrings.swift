@@ -62,6 +62,9 @@ extension L10n {
     static var ctxTryNow: String { tr("ctxset.tryNow") }
     static var ctxDefault: String { tr("ctxset.default") }
     static var ctxDndTitle: String { tr("ctxset.dnd.title") }
+    static var ctxDndOwn: String { tr("ctxset.dnd.own") }
+    static var ctxDndSetup: String { tr("ctxset.dnd.setup") }
+    static var ctxDndReady: String { tr("ctxset.dnd.ready") }
     static var ctxDndOn: String { tr("ctxset.dnd.on") }
     static var ctxDndOff: String { tr("ctxset.dnd.off") }
     static var ctxDndFooter: String { tr("ctxset.dnd.footer") }

@@ -84,12 +84,18 @@ enum ShortcutsRunner {
         lock.unlock()
     }
 
-    /// Starts the shortcut and returns immediately.
-    static func run(_ name: String) {
+    /// Starts the shortcut and returns immediately. `input` reaches it as a text file.
+    static func run(_ name: String, input: String? = nil) {
         guard !name.isEmpty, FileManager.default.isExecutableFile(atPath: tool) else { return }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = ["run", name]
+        if let input {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("lamba-shortcut-\(UUID().uuidString).txt")
+            guard (try? input.write(to: file, atomically: true, encoding: .utf8)) != nil else { return }
+            process.arguments = ["run", name, "--input-path", file.path]
+            process.terminationHandler = { _ in try? FileManager.default.removeItem(at: file) }
+        }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice

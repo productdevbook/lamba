@@ -178,8 +178,8 @@ until the rules' answer changes) and a look applied on switch: wallpaper (built-
 light/dark (Apple Events), bar tint, LED flash, a Shortcuts shortcut (e.g. Focus), apps to
 open/hide. Lamba saves the user's own wallpaper/appearance before first changing them and restores
 them when a context leaves the field unset. Wi-Fi rules ask for Location access (macOS 14+ needs it
-to read the network name). Quick toggles: Do Not Disturb (via chosen shortcuts — no public Focus
-API), keep awake, dark mode, microphone.
+to read the network name). Quick toggles: Do Not Disturb (no public Focus
+API: a bundled shortcut the user adds once, see `scripts/dnd-shortcut.py`, or two chosen ones), keep awake, dark mode, microphone.
 
 With more than one context the bar has a chip that shows the active one and switches by hand.
 

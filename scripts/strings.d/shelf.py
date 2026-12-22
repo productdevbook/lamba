@@ -11,7 +11,7 @@ STRINGS = {
     "shelf.remove": ("Remove from shelf", "Raftan kaldır", "Von der Ablage entfernen"),
     "toggles.button": ("Quick toggles", "Hızlı anahtarlar", "Schnellschalter"),
     "toggles.dnd": ("Do Not Disturb", "Rahatsız Etme", "Nicht stören"),
-    "toggles.dnd.noShortcut": ("Choose shortcuts in Settings", "Ayarlar'dan kısayol seç", "Kurzbefehle in den Einstellungen wählen"),
+    "toggles.dnd.noShortcut": ("Click to set up", "Kurmak için tıkla", "Zum Einrichten klicken"),
     "toggles.keepAwake": ("Keep awake", "Uyanık tut", "Wachhalten"),
     "toggles.darkMode": ("Dark mode", "Koyu mod", "Dunkelmodus"),
     "toggles.mic": ("Microphone", "Mikrofon", "Mikrofon"),

@@ -133,9 +133,12 @@
 "ctxset.displayName" = "Display name";
 "ctxset.displayOther" = "Other…";
 "ctxset.displayPick" = "Connected displays";
-"ctxset.dnd.footer" = "macOS has no public Focus API, so Lamba runs a Shortcuts shortcut that does it. Create two shortcuts (turn Focus on / off) and pick them here.";
-"ctxset.dnd.off" = "Shortcut to turn off";
-"ctxset.dnd.on" = "Shortcut to turn on";
+"ctxset.dnd.footer" = "macOS lets only Shortcuts turn Do Not Disturb on. Set up opens Lamba's shortcut; click Add Shortcut there once. To use another Focus, pick two shortcuts of your own.";
+"ctxset.dnd.off" = "Own shortcut to turn off";
+"ctxset.dnd.on" = "Own shortcut to turn on";
+"ctxset.dnd.own" = "Lamba's shortcut";
+"ctxset.dnd.ready" = "Ready";
+"ctxset.dnd.setup" = "Set up…";
 "ctxset.dnd.title" = "Do Not Disturb toggle";
 "ctxset.flash" = "LED flash";
 "ctxset.flashGreen" = "Green";
@@ -395,7 +398,7 @@
 "toggles.button" = "Quick toggles";
 "toggles.darkMode" = "Dark mode";
 "toggles.dnd" = "Do Not Disturb";
-"toggles.dnd.noShortcut" = "Choose shortcuts in Settings";
+"toggles.dnd.noShortcut" = "Click to set up";
 "toggles.keepAwake" = "Keep awake";
 "toggles.mic" = "Microphone";
 "toggles.mic.unavailable" = "Unavailable";

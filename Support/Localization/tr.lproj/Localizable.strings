@@ -133,9 +133,12 @@
 "ctxset.displayName" = "Ekran adı";
 "ctxset.displayOther" = "Başka…";
 "ctxset.displayPick" = "Bağlı ekranlar";
-"ctxset.dnd.footer" = "macOS'in herkese açık bir Odak API'si yok; bu yüzden Lamba bunu yapan bir kısayol çalıştırır. İki kısayol oluştur (Odak'ı aç / kapat) ve burada seç.";
-"ctxset.dnd.off" = "Kapatan kısayol";
-"ctxset.dnd.on" = "Açan kısayol";
+"ctxset.dnd.footer" = "macOS, Rahatsız Etme'yi yalnızca Kısayollar'ın açmasına izin verir. Kur, Lamba'nın kısayolunu açar; orada bir kez Kısayol Ekle'ye tıkla. Başka bir Odak için kendi iki kısayolunu seç.";
+"ctxset.dnd.off" = "Kapatan kendi kısayolun";
+"ctxset.dnd.on" = "Açan kendi kısayolun";
+"ctxset.dnd.own" = "Lamba'nın kısayolu";
+"ctxset.dnd.ready" = "Hazır";
+"ctxset.dnd.setup" = "Kur…";
 "ctxset.dnd.title" = "Rahatsız Etme düğmesi";
 "ctxset.flash" = "LED yanıp sönmesi";
 "ctxset.flashGreen" = "Yeşil";
@@ -395,7 +398,7 @@
 "toggles.button" = "Hızlı anahtarlar";
 "toggles.darkMode" = "Koyu mod";
 "toggles.dnd" = "Rahatsız Etme";
-"toggles.dnd.noShortcut" = "Ayarlar'dan kısayol seç";
+"toggles.dnd.noShortcut" = "Kurmak için tıkla";
 "toggles.keepAwake" = "Uyanık tut";
 "toggles.mic" = "Mikrofon";
 "toggles.mic.unavailable" = "Kullanılamıyor";

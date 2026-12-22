@@ -60,7 +60,10 @@ STRINGS = {
     "ctxset.tryNow": ("Try now", "Şimdi dene", "Jetzt testen"),
     "ctxset.default": ("If no rule matches:", "Hiçbir kural uymazsa:", "Wenn keine Regel passt:"),
     "ctxset.dnd.title": ("Do Not Disturb toggle", "Rahatsız Etme düğmesi", "Nicht-stören-Schalter"),
-    "ctxset.dnd.on": ("Shortcut to turn on", "Açan kısayol", "Kurzbefehl zum Einschalten"),
-    "ctxset.dnd.off": ("Shortcut to turn off", "Kapatan kısayol", "Kurzbefehl zum Ausschalten"),
-    "ctxset.dnd.footer": ("macOS has no public Focus API, so Lamba runs a Shortcuts shortcut that does it. Create two shortcuts (turn Focus on / off) and pick them here.", "macOS'in herkese açık bir Odak API'si yok; bu yüzden Lamba bunu yapan bir kısayol çalıştırır. İki kısayol oluştur (Odak'ı aç / kapat) ve burada seç.", "macOS hat keine öffentliche Fokus-API, daher führt Lamba dafür einen Kurzbefehl aus. Lege zwei Kurzbefehle an (Fokus ein / aus) und wähle sie hier."),
+    "ctxset.dnd.own": ("Lamba's shortcut", "Lamba'nın kısayolu", "Kurzbefehl von Lamba"),
+    "ctxset.dnd.setup": ("Set up…", "Kur…", "Einrichten …"),
+    "ctxset.dnd.ready": ("Ready", "Hazır", "Bereit"),
+    "ctxset.dnd.on": ("Own shortcut to turn on", "Açan kendi kısayolun", "Eigener Kurzbefehl zum Einschalten"),
+    "ctxset.dnd.off": ("Own shortcut to turn off", "Kapatan kendi kısayolun", "Eigener Kurzbefehl zum Ausschalten"),
+    "ctxset.dnd.footer": ("macOS lets only Shortcuts turn Do Not Disturb on. Set up opens Lamba's shortcut; click Add Shortcut there once. To use another Focus, pick two shortcuts of your own.", "macOS, Rahatsız Etme'yi yalnızca Kısayollar'ın açmasına izin verir. Kur, Lamba'nın kısayolunu açar; orada bir kez Kısayol Ekle'ye tıkla. Başka bir Odak için kendi iki kısayolunu seç.", "macOS lässt nur Kurzbefehle „Nicht stören“ einschalten. „Einrichten“ öffnet den Kurzbefehl von Lamba; klicke dort einmal auf „Kurzbefehl hinzufügen“. Für einen anderen Fokus wähle zwei eigene Kurzbefehle."),
 }
