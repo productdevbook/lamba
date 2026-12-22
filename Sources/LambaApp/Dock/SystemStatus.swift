@@ -207,11 +207,14 @@ struct SystemStatusTile: View {
             Text(text ?? "\(Int((value * 100).rounded()))%")
                 .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(ink.opacity(0.9))
+                .fixedSize()
             Bar(value: value, track: ink.opacity(0.12)).frame(width: 30, height: 3)
             Text(label)
                 .font(.system(size: 7.5, weight: .bold))
                 .foregroundStyle(ink.opacity(0.45))
         }
+        // Fits "100%", so the bar doesn't change its width with the load.
+        .frame(width: 32)
         .animation(.easeOut(duration: 0.4), value: value)
     }
 }
