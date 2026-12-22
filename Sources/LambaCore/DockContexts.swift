@@ -1,28 +1,21 @@
 import Foundation
 
-/// A Dock context ("Work", "Personal", "Presenting"): its own apps, and how the Mac looks while
-/// it is active. Contexts switch by hand or by rules (time, display, Wi-Fi, front app, mirroring).
+/// A context ("Work", "Personal", "Presenting"): how the Mac looks while it is active. Contexts switch by hand or by rules (time, display, Wi-Fi, front app, mirroring).
 public struct DockContext: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var color: ContextColor
-    /// App bundle paths shown in the Dock's app island, in order.
-    public var appPaths: [String]
-    /// Also show running apps that aren't in `appPaths`.
-    public var showOtherRunningApps: Bool
     /// Rules that switch to this context. Earlier contexts in the list win when several match.
     public var rules: [ContextRule]
     public var look: ContextLook
 
     public init(
-        id: UUID = UUID(), name: String, color: ContextColor, appPaths: [String] = [],
-        showOtherRunningApps: Bool = true, rules: [ContextRule] = [], look: ContextLook = ContextLook()
+        id: UUID = UUID(), name: String, color: ContextColor,
+        rules: [ContextRule] = [], look: ContextLook = ContextLook()
     ) {
         self.id = id
         self.name = name
         self.color = color
-        self.appPaths = appPaths
-        self.showOtherRunningApps = showOtherRunningApps
         self.rules = rules
         self.look = look
     }
@@ -100,7 +93,7 @@ public struct ContextLook: Codable, Hashable, Sendable {
     /// A file path, or `builtin:<id>` for one of Lamba's wallpapers.
     public var wallpaper: String?
     public var appearance: Appearance?
-    /// Tint the Dock islands with the context color.
+    /// Tint the bar with the context color.
     public var tintDock: Bool
     /// Flash the MagSafe LED in this color when switching (green, orange); `nil`: no flash.
     public var flashColor: LightState?

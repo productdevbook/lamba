@@ -62,7 +62,6 @@ final class AppModel: ObservableObject {
     let isSupported = HardwareSupport.hasMagSafeLED
     var openSettings: () -> Void = {}
     var openStatistics: () -> Void = {}
-    var reimportDock: () -> Void = {}
     var helperInstalled: () -> Void = {}
 
     private let light: LightController

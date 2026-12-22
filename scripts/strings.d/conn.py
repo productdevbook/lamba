@@ -1,6 +1,6 @@
 STRINGS = {
     "conn.section": ("Claude", "Claude", "Claude"),
-    "conn.hooks.title": ("Claude Code sessions in the Dock", "Claude Code oturumları Dock'ta", "Claude-Code-Sitzungen im Dock"),
+    "conn.hooks.title": ("Claude Code sessions in the Lamba bar", "Claude Code oturumları Lamba çubuğunda", "Claude-Code-Sitzungen in der Lamba-Leiste"),
     "conn.hooks.caption": ("Shows what Claude is doing, asks for permissions and says when it's done.", "Claude'un ne yaptığını gösterir, izin ister ve bitince haber verir.", "Zeigt, was Claude tut, fragt nach Erlaubnis und meldet, wenn es fertig ist."),
     "conn.mcp.title": ("Let Claude Code control Lamba", "Claude Code Lamba'yı kontrol etsin", "Claude Code darf Lamba steuern"),
     "conn.mcp.caption": ("Claude can set the light, flash it and start a Pomodoro.", "Claude ışığı ayarlayabilir, yakıp söndürebilir ve Pomodoro başlatabilir.", "Claude kann das Licht setzen, blinken lassen und einen Pomodoro starten."),

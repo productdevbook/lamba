@@ -90,7 +90,6 @@ struct ContextSettingsView: View {
                         }
                     }
                     ContextDetailHeader(context: binding(for: context))
-                    ContextAppsEditor(context: binding(for: context))
                     ContextRuleEditor(context: binding(for: context), currentSSID: contexts.currentSSID)
                     ContextLookEditor(context: binding(for: context), tryNow: { contexts.preview(context.id) })
                     HStack {
@@ -199,79 +198,6 @@ private struct ContextDetailHeader: View {
                 Spacer()
             }
         }
-    }
-}
-
-// MARK: - Apps
-
-private struct ContextAppsEditor: View {
-    @Binding var context: DockContext
-
-    var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                if context.appPaths.isEmpty {
-                    Text(L10n.ctxAppsEmpty).font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 10)], alignment: .leading, spacing: 10) {
-                    ForEach(Array(context.appPaths.enumerated()), id: \.offset) { index, path in
-                        AppIconCell(path: path, onRemove: { context.appPaths.remove(at: index) })
-                            .contextMenu {
-                                Button(L10n.ctxMoveLeft) { context.appPaths.swapAt(index, index - 1) }
-                                    .disabled(index == 0)
-                                Button(L10n.ctxMoveRight) { context.appPaths.swapAt(index, index + 1) }
-                                    .disabled(index == context.appPaths.count - 1)
-                                Button(L10n.ctxRemoveApp(AppPicker.name(of: path)), role: .destructive) {
-                                    context.appPaths.remove(at: index)
-                                }
-                            }
-                    }
-                    Button {
-                        let picked = AppPicker.pick(multiple: true).map(\.path)
-                        context.appPaths.append(contentsOf: picked.filter { !context.appPaths.contains($0) })
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .medium))
-                            .frame(width: 44, height: 44)
-                            .background(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3])))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.ctxAddApp)
-                    .help(L10n.ctxAddApp)
-                }
-                Toggle(L10n.ctxShowOthers, isOn: $context.showOtherRunningApps)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(4)
-        } label: {
-            Text(L10n.ctxApps).font(.system(size: 12, weight: .semibold))
-        }
-    }
-}
-
-private struct AppIconCell: View {
-    let path: String
-    let onRemove: () -> Void
-
-    var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
-            .resizable()
-            .frame(width: 44, height: 44)
-            .overlay(alignment: .topTrailing) {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.black.opacity(0.6))
-                        .font(.system(size: 14))
-                }
-                .buttonStyle(.plain)
-                .offset(x: 6, y: -6)
-                .accessibilityLabel(L10n.ctxRemoveApp(AppPicker.name(of: path)))
-            }
-            .padding(.top, 6)
-            .padding(.trailing, 6)
-            .help(AppPicker.name(of: path))
-            .accessibilityElement(children: .contain)
     }
 }
 

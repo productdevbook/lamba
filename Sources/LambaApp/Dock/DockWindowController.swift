@@ -1,14 +1,14 @@
 import AppKit
 import Combine
+import LambaCore
 import SwiftUI
 
-/// Shows the Lamba Dock at the bottom of the main screen and keeps the system Dock out of the way.
+/// Shows the Lamba bar: a floating panel the user drags anywhere, on any screen (`BarPlacement`).
 ///
-/// The window spans the screen width and is taller than the bar to leave room for magnification.
-/// It only takes mouse events while the pointer is over the bar, so the rest stays click-through.
+/// The panel is as large as the bar plus room for its shadow, and takes mouse events only while the
+/// pointer is over the bar, so clicks next to it reach the windows below.
 final class DockWindowController {
     private let model: AppModel
-    private let dock: DockModel
     private let layout = DockLayout()
     private let meetings = MeetingMonitor()
     private let nowPlaying = NowPlayingMonitor()
@@ -17,15 +17,23 @@ final class DockWindowController {
     private var panel: NSPanel?
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
-    private var cancellables: Set<AnyCancellable> = []
+    private var timer: AnyCancellable?
+    private var placement = Preferences.barPlacement
+    private var drag: Drag?
+
+    private struct Drag {
+        let pointer: NSPoint
+        /// The bar's lower left corner when the button went down.
+        let origin: NSPoint
+        var hasMoved = false
+    }
 
     init(model: AppModel, shelf: ShelfModel) {
         self.model = model
         self.shelf = shelf
-        dock = DockModel(contexts: model.contexts)
         meetings.onStartingSoon = { [weak model] in model?.flash(.orange, times: 3) }
-        // Settings may have been left applied by a crash; put the system Dock back first.
-        if !Preferences.dockEnabled || !Preferences.hideAppleDock { AppleDock.restore() }
+        AppleDock.restore()
+        layout.onResize = { [weak self] in self?.position() }
         observers.append(NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.scheduleApply() })
@@ -39,15 +47,8 @@ final class DockWindowController {
         observers.forEach(NotificationCenter.default.removeObserver)
     }
 
-    func reimportApps() {
-        dock.reimportFromAppleDock()
-    }
-
-    /// Restores the system Dock; called when Lamba quits.
-    func tearDown() {
-        hide()
-        AppleDock.restore()
-    }
+    /// Called when Lamba quits.
+    func tearDown() { hide() }
 
     // MARK: Preferences
 
@@ -67,24 +68,18 @@ final class DockWindowController {
     private func apply() {
         let style = DockStyle(rawValue: Preferences.dockStyle) ?? .strip
         if layout.style != style { layout.style = style }
-        let size = CGFloat(Preferences.dockIconSize)
-        let magnification = CGFloat(Preferences.dockMagnification)
-        if layout.iconSize != size { layout.iconSize = size }
-        if layout.magnification != magnification { layout.magnification = magnification }
+        if drag == nil { placement = Preferences.barPlacement }
 
         if Preferences.dockEnabled {
             show()
-            style == .classic ? meetings.stop() : meetings.start()
-            Preferences.hideAppleDock ? AppleDock.hide() : AppleDock.restore()
+            meetings.start()
         } else {
             hide()
             meetings.stop()
-            AppleDock.restore()
         }
         // Nothing keeps running (or holding the fans) for a tile that isn't shown.
-        let tiles = Preferences.dockEnabled && style != .classic
-        if !(tiles && Preferences.dockClipboard) { ClipboardHistory.shared.stop() }
-        if !(tiles && Preferences.dockSystemStatus) {
+        if !(Preferences.dockEnabled && Preferences.dockClipboard) { ClipboardHistory.shared.stop() }
+        if !(Preferences.dockEnabled && Preferences.dockSystemStatus) {
             SystemStatus.shared.stop()
             NetworkByApp.shared.stop()
             Thermals.shared.release()
@@ -96,7 +91,7 @@ final class DockWindowController {
 
     private func show() {
         guard panel == nil else { return }
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 900, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.isOpaque = false
@@ -105,71 +100,121 @@ final class DockWindowController {
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         panel.ignoresMouseEvents = true
+        // Until the content has reported its size.
+        panel.alphaValue = 0
         self.panel = panel
         DockPopover.shared.dockWindow = panel
-        panel.contentView = FirstMouseHostingView(rootView: DockRootView(dock: dock, layout: layout, model: model, contexts: model.contexts, shelf: shelf, toggles: toggles, meetings: meetings, nowPlaying: nowPlaying))
+        let hosting = FirstMouseHostingView(rootView: DockRootView(
+            layout: layout, model: model, contexts: model.contexts, shelf: shelf, toggles: toggles, meetings: meetings, nowPlaying: nowPlaying
+        ))
+        // The window follows `layout.size` instead.
+        hosting.sizingOptions = []
+        panel.contentView = hosting
         position()
         panel.orderFrontRegardless()
 
-        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] _ in self?.trackPointer() }) {
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in self?.trackPointer() }) {
             monitors.append(global)
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: events, handler: { [weak self] event in
-            self?.trackPointer()
-            return event
+        if let local = NSEvent.addLocalMonitorForEvents(matching: moves.union([.leftMouseDown, .leftMouseUp]), handler: { [weak self] event in
+            guard let self else { return event }
+            self.trackPointer()
+            return self.handleDrag(event)
         }) {
             monitors.append(local)
         }
-        // The pointer can leave without a move event reaching us (e.g. a menu opened).
-        Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
-            .sink { [weak self] _ in self?.trackPointer() }
-            .store(in: &cancellables)
-        // Running apps changing resizes the bar.
-        dock.objectWillChange
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.trackPointer() }
-            .store(in: &cancellables)
+        // The pointer can leave without a move event reaching us (e.g. a menu opened), and nothing
+        // tells when the macOS Dock changes the room that is left.
+        timer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect().sink { [weak self] _ in
+            self?.trackPointer()
+            self?.position()
+        }
     }
 
     private func hide() {
         DockPopover.shared.close()
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
-        cancellables = []
+        timer = nil
+        drag = nil
         panel?.orderOut(nil)
         panel = nil
     }
 
     private func position() {
-        guard let panel, let screen = NSScreen.screens.first else { return }
-        let frame = NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: layout.windowHeight)
+        guard let panel, layout.size.width > 0, let screen = Self.screen(placement.display) else { return }
+        let origin = placement.origin(for: layout.size, in: screen.visibleFrame)
+        let frame = NSRect(origin: origin, size: layout.size).insetBy(dx: -DockLayout.shadowMargin, dy: -DockLayout.shadowMargin).integral
         if panel.frame != frame { panel.setFrame(frame, display: true) }
-        if layout.width != frame.width { layout.width = frame.width }
+        if panel.alphaValue == 0 { panel.alphaValue = 1 }
     }
 
-    /// Enables mouse events over the bar (and the magnified area above it while hovering).
-    private func trackPointer() {
-        guard let panel else { return }
-        let point = NSEvent.mouseLocation
-        let local = NSPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)
-        var area = layout.barFrame
-        var isOnAccessory = false
-        if layout.style == .classic {
-            // Slack for magnified growth, and the label space above while hovering.
-            area = area.insetBy(dx: -layout.iconSize, dy: 0)
-            if layout.pointerX != nil { area.size.height = panel.frame.height - ClassicMetrics.accessoryHeight - area.minY }
-            isOnAccessory = layout.accessoryFrame.contains(local)
-        }
-        let isOnBar = area.contains(local)
+    private var barFrame: NSRect {
+        panel?.frame.insetBy(dx: DockLayout.shadowMargin, dy: DockLayout.shadowMargin) ?? .zero
+    }
 
-        panel.ignoresMouseEvents = !(isOnBar || isOnAccessory)
-        let pointerX: CGFloat? = isOnBar ? local.x : nil
-        if layout.pointerX != pointerX { layout.pointerX = pointerX }
+    private func trackPointer() {
+        guard let panel, drag == nil else { return }
+        let ignores = !barFrame.contains(NSEvent.mouseLocation)
+        if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
+    }
+
+    // MARK: Dragging
+
+    /// Moves the bar when it is dragged by any part of it. A press that doesn't move is a click.
+    private func handleDrag(_ event: NSEvent) -> NSEvent? {
+        switch event.type {
+        case .leftMouseDown:
+            drag = event.window === panel && panel != nil ? Drag(pointer: NSEvent.mouseLocation, origin: barFrame.origin) : nil
+        case .leftMouseDragged:
+            guard var drag else { return event }
+            let pointer = NSEvent.mouseLocation
+            let dx = pointer.x - drag.pointer.x, dy = pointer.y - drag.pointer.y
+            guard drag.hasMoved || hypot(dx, dy) > 4 else { return event }
+            if !drag.hasMoved { DockPopover.shared.close() }
+            drag.hasMoved = true
+            self.drag = drag
+            move(to: NSPoint(x: drag.origin.x + dx, y: drag.origin.y + dy), pointer: pointer)
+            return nil
+        case .leftMouseUp:
+            guard let drag else { return event }
+            self.drag = nil
+            guard drag.hasMoved else { return event }
+            Preferences.barPlacement = placement
+            // Released far outside, so the button under the pointer isn't clicked.
+            return NSEvent.mouseEvent(
+                with: .leftMouseUp, location: NSPoint(x: -10000, y: -10000), modifierFlags: event.modifierFlags,
+                timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: 0
+            )
+        default:
+            break
+        }
+        return event
+    }
+
+    private func move(to origin: NSPoint, pointer: NSPoint) {
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? Self.screen(placement.display) else { return }
+        placement = BarPlacement(origin: origin, size: layout.size, in: screen.visibleFrame, display: Self.identifier(of: screen))
+            .snapped(for: layout.size, in: screen.visibleFrame)
+        position()
+    }
+
+    /// The display the bar was put on, or the main one while that isn't connected.
+    private static func screen(_ display: String?) -> NSScreen? {
+        NSScreen.screens.first { display != nil && identifier(of: $0) == display } ?? NSScreen.screens.first
+    }
+
+    private static func identifier(of screen: NSScreen) -> String? {
+        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue()
+        else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String
     }
 }
 
-/// Lets the first click on a Dock icon act immediately, without first focusing the panel.
+/// Lets the first click on an item act immediately, without first focusing the panel.
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

@@ -21,7 +21,7 @@
 &nbsp;
 
 Lamba is a small macOS app that makes your Mac quieter. The light on your MagSafe cable tells you
-when something is done or needs you, a Pomodoro keeps your focus, and an optional Dock shows only
+when something is done or needs you, a Pomodoro keeps your focus, and a small floating bar shows only
 what matters right now, including what Claude Code is doing on this Mac and on your servers.
 
 &nbsp;
@@ -32,27 +32,25 @@ what matters right now, including what Claude Code is doing on this Mac and on y
 command. Builds, scripts and Claude can flash it when they finish or need you, and a status such as
 "do not disturb" can end by itself.
 
-**Pomodoro.** Start it from the menu bar or with a click in the Dock. The Dock shows the progress,
+**Pomodoro.** Start it from the menu bar or with a click in the bar. The bar shows the progress,
 the keyboard backlight dims for focus and breathes during breaks, and the trackpad taps you when a
 phase ends.
 Use a preset or your own lengths, and let phases chain or wait for you. Focus pauses when you lock
 the Mac or it sleeps, and a running timer survives quitting and updates. Set a daily goal and the
 panel shows how far you are, with a streak in Statistics.
 
-**A calmer Dock.** An optional replacement for the macOS Dock, in three styles: one floating strip
-(the default), separate islands, or classic magnifying icons. The strip and the islands show your
-apps with window counts and a window list, a shelf for files, clipboard history with pins, recent
-downloads, image and video conversion and quick toggles. Start a Pomodoro by clicking the Lamba
-light in the strip or classic Dock, or the clock in the islands. Drop files on the right-hand tiles
-to shelve or convert them.
+**The Lamba bar.** An optional floating bar next to your macOS Dock, as one strip (the default) or
+separate islands. Drag it anywhere, on any screen, and it stays there. It has a shelf for files,
+clipboard history with pins, recent downloads, image and video conversion, system status and quick
+toggles, including Do Not Disturb. Start a Pomodoro by clicking the Lamba light in the strip or the
+clock in the islands. Drop files on the right-hand tiles to shelve or convert them.
 
-**Contexts.** Work, Personal, Presenting, or your own. Each has its own apps and can change the
-wallpaper, light or dark mode, run a Shortcut and open or hide apps. They switch by time, display,
+**Contexts.** Work, Personal, Presenting, or your own. Each can change the wallpaper, light or dark mode, run a Shortcut and open or hide apps. They switch by time, display,
 Wi-Fi network, front app or screen mirroring.
 
 **Claude Code, at a glance.** One icon shows whether Claude is working, waiting for you or done,
 across this Mac and every server you connect over SSH. Allow or deny tool requests right from the
-Dock, and jump to the right terminal tab with a click.
+bar, and jump to the right terminal tab with a click.
 
 **Statistics.** Focus time per day, light and charger usage, with CSV export. Everything stays on
 your Mac.
@@ -86,7 +84,7 @@ also turns **Never sleep** off.
 
 Open **Settings › Integrations** and click **Connect**:
 
-- **Claude Code sessions in the Dock**: working, waiting and done states, permission requests and a
+- **Claude Code sessions in the Lamba bar**: working, waiting and done states, permission requests and a
   notification when a task finishes. While Claude still waits for you, the light flashes orange
   again (every 2 minutes by default, three times at most).
 - **Let Claude Code control Lamba**: an MCP server, so Claude can set the light, flash it or start
@@ -104,7 +102,7 @@ lamba set green                          # green, orange, off, system, orange-bl
 lamba set orange --for 25m               # then back to what it was (90s, 25m, 2h)
 lamba flash orange --times 5
 lamba pomodoro start --work 50 --break 10   # lengths left out come from Settings
-lamba shelf add report.pdf shot.png      # park files on the Dock shelf
+lamba shelf add report.pdf shot.png      # park files on the shelf
 lamba status
 lamba report --days 30 --csv
 

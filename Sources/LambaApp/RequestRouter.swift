@@ -158,9 +158,7 @@ final class RequestRouter {
     private func shelfMessage(added: Int) -> String {
         var message = "Added \(added) \(added == 1 ? "file" : "files") to the shelf."
         if !Preferences.dockEnabled {
-            message += " They will appear when the Dock is turned on."
-        } else if Preferences.dockStyle == DockStyle.classic.rawValue {
-            message += " The classic Dock has no shelf; they will appear in the strip or islands style."
+            message += " They will appear when the Lamba bar is turned on."
         }
         return message
     }

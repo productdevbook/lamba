@@ -63,13 +63,13 @@ public enum DefaultContexts {
     }
 
     /// Work (Mon-Fri 09:00-18:00), Personal (the fallback) and Presenting (when mirroring).
-    /// Looks change nothing except tinting the Dock, so first launch never touches the Mac.
-    public static func make(names: Names, appPaths: [String]) -> (contexts: [DockContext], defaultID: UUID) {
+    /// Looks change nothing except tinting the bar, so first launch never touches the Mac.
+    public static func make(names: Names) -> (contexts: [DockContext], defaultID: UUID) {
         let work = DockContext(
-            name: names.work, color: .blue, appPaths: appPaths,
+            name: names.work, color: .blue,
             rules: [ContextRule(trigger: .schedule(weekdays: [2, 3, 4, 5, 6], startMinute: 9 * 60, endMinute: 18 * 60))])
-        let personal = DockContext(name: names.personal, color: .pink, appPaths: appPaths)
-        let presenting = DockContext(name: names.presenting, color: .green, appPaths: appPaths, rules: [ContextRule(trigger: .mirroring)])
+        let personal = DockContext(name: names.personal, color: .pink)
+        let presenting = DockContext(name: names.presenting, color: .green, rules: [ContextRule(trigger: .mirroring)])
         return ([work, personal, presenting], personal.id)
     }
 }

@@ -3,7 +3,7 @@ STRINGS = {
     "ssh.empty": ("No machines yet. Claude Code on a server can report here too.", "Henüz makine yok. Sunucudaki Claude Code da buraya bildirebilir.", "Noch keine Rechner. Claude Code auf einem Server kann auch hierher melden."),
     "ssh.host": ("Host", "Sunucu", "Host"),
     "ssh.add": ("Connect", "Bağla", "Verbinden"),
-    "ssh.added": ("Connected. New Claude Code sessions there show up in the Dock.", "Bağlandı. Oradaki yeni Claude Code oturumları Dock'ta görünür.", "Verbunden. Neue Claude-Code-Sitzungen dort erscheinen im Dock."),
+    "ssh.added": ("Connected. New Claude Code sessions there show up in the Lamba bar.", "Bağlandı. Oradaki yeni Claude Code oturumları Lamba çubuğunda görünür.", "Verbunden. Neue Claude-Code-Sitzungen dort erscheinen in der Lamba-Leiste."),
     "ssh.failed": ("Couldn't connect", "Bağlanamadı", "Verbindung fehlgeschlagen"),
     "ssh.remove": ("Remove", "Kaldır", "Entfernen"),
     "ssh.removeTitle": ("Remove “%@”?", "“%@” kaldırılsın mı?", "„%@“ entfernen?"),

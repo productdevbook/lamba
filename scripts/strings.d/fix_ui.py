@@ -9,11 +9,6 @@ STRINGS = {
     "stats.sessions": ("%d sessions", "%d oturum", "%d Sitzungen"),
     "stats.sessions.one": ("%d session", "%d oturum", "%d Sitzung"),
 
-    "dock.style.islandsFooter": (
-        "Separate floating islands: clock and Pomodoro, Claude, your apps, and a shelf with quick toggles.",
-        "Ayrı ayrı yüzen adalar: saat ve Pomodoro, Claude, uygulamalarınız ve hızlı anahtarlı bir raf.",
-        "Einzelne schwebende Inseln: Uhr und Pomodoro, Claude, Ihre Apps und eine Ablage mit Schnellschaltern.",
-    ),
     "light.effects": ("Blink effects", "Yanıp sönme efektleri", "Blinkeffekte"),
 
     "color.blue": ("Blue", "Mavi", "Blau"),

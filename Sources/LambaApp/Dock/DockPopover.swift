@@ -1,7 +1,8 @@
 import AppKit
+import LambaCore
 import SwiftUI
 
-/// A small floating panel above a Dock item (session list, battery details).
+/// A small floating panel at an item of the bar (session list, battery details).
 ///
 /// SwiftUI's `.popover` doesn't work from the Dock's non-activating panel while Lamba is in the
 /// background, so this is a borderless panel of its own. It closes on a second click of its
@@ -28,10 +29,12 @@ final class DockPopover {
 
         let hosting = FirstMouseHostingView(rootView: PopoverChrome(content: content()))
         let size = hosting.fittingSize
-        let anchorTop = dockWindow.frame.minY + contentView.bounds.height - anchor.minY
-        let point = NSPoint(x: dockWindow.frame.minX + anchor.midX, y: anchorTop + 8)
-        let screen = dockWindow.screen
-        let origin = Self.origin(for: size, above: point, on: screen)
+        let item = NSRect(
+            x: dockWindow.frame.minX + anchor.minX, y: dockWindow.frame.minY + contentView.bounds.height - anchor.maxY,
+            width: anchor.width, height: anchor.height
+        )
+        let screen = (dockWindow.screen ?? NSScreen.main)?.frame ?? dockWindow.frame
+        let origin = PopoverPlacement.origin(for: size, anchor: item, in: screen)
 
         let panel = KeyablePanel(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = NSWindow.Level(rawValue: dockWindow.level.rawValue + 1)
@@ -45,11 +48,10 @@ final class DockPopover {
         self.panel = panel
         shownID = id
 
-        // The hosting view resizes the panel with its content, keeping the top edge; keep the
-        // bottom just above the item instead.
+        // The hosting view resizes the panel with its content; keep it next to the item.
         resizeObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel, queue: nil) { [weak panel] _ in
             guard let panel else { return }
-            panel.setFrameOrigin(Self.origin(for: panel.frame.size, above: point, on: screen))
+            panel.setFrameOrigin(PopoverPlacement.origin(for: panel.frame.size, anchor: item, in: screen))
         }
 
         // A click outside both the popover and the Dock closes it.
@@ -75,15 +77,6 @@ final class DockPopover {
         panel?.orderOut(nil)
         panel = nil
         shownID = nil
-    }
-
-    /// Centered above `point`, moved as needed to stay on the screen.
-    private static func origin(for size: NSSize, above point: NSPoint, on screen: NSScreen?) -> NSPoint {
-        var origin = NSPoint(x: point.x - size.width / 2, y: point.y)
-        guard let frame = screen?.frame else { return origin }
-        origin.x = min(max(origin.x, frame.minX + 8), frame.maxX - size.width - 8)
-        origin.y = max(min(origin.y, frame.maxY - size.height - 8), frame.minY + 8)
-        return origin
     }
 }
 

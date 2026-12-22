@@ -1,6 +1,6 @@
 # Lamba
 
-macOS menu bar app (Swift Package, macOS 13+): MagSafe LED status light, Pomodoro, an optional Dock,
+macOS menu bar app (Swift Package, macOS 13+): MagSafe LED status light, Pomodoro, an optional floating bar,
 Claude Code sessions. Bundle id `dev.hamur.lamba`, root helper `dev.hamur.lamba.helper`.
 Architecture and release details: `docs/DEVELOPMENT.md`.
 
@@ -32,8 +32,8 @@ osascript -e 'quit app "Lamba"'; sleep 3; open build/Lamba.app
   accessor in Swift; `scripts/strings.py` generates the `.lproj` files.
 - Changing the app <-> helper protocol (`HelperRequest`): bump `LambaVersion.helperProtocol` so the
   app reinstalls the helper.
-- The Dock is a non-activating panel: SwiftUI hover and popovers don't work there; use
-  `layout.pointerX` and `DockPopover`.
+- The Lamba bar (`Sources/LambaApp/Dock`) is a non-activating panel: SwiftUI popovers don't work there
+  (use `DockPopover`), and hover only while the pointer is over it.
 - Keep long SwiftUI `body` expressions split into small properties; CI's compiler times out on them.
 
 ## Releasing

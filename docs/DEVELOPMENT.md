@@ -89,7 +89,7 @@ lamba flash green --times 3
 lamba alternate
 lamba pomodoro start --work 50 --break 10   # lengths left out come from Settings
 lamba pomodoro pause|resume|skip|stop
-lamba shelf add <file>...         # park files on the Dock shelf
+lamba shelf add <file>...         # park files on the shelf
 lamba status
 lamba vibrate --times 3            # trackpad haptics, felt through the case (also with the lid closed)
 lamba report --days 30            # focus statistics; add --csv for a daily table
@@ -156,44 +156,41 @@ The aggregation lives in `LambaCore/Activity` and is unit-tested.
 }
 ```
 
-## Dock
+## The Lamba bar (`Sources/LambaApp/Dock`)
 
-Settings → Dock turns on the Lamba Dock: a replacement for the macOS Dock with pinned apps
-(imported from the macOS Dock), running apps, hover magnification, drag-and-drop onto apps and
-the Trash, and a Lamba tile (LED + Pomodoro ring; click to start/pause, right-click for lights).
-"Hide the macOS Dock" saves the system Dock's `autohide` / `autohide-delay`, sets a very long
-reveal delay and restores the originals when turned off or when Lamba quits (also after a crash,
-on next launch). Limitation: the Lamba Dock cannot reserve screen space, so maximized windows can
-extend under it.
+Settings → Lamba Bar shows a floating bar in one of two styles: `strip` (one capsule) or `islands`
+(separate islands: time/LED/battery, Claude, live items, context, tools). Both show the same tiles.
+It has no apps and leaves the macOS Dock alone. Up to 0.3 it replaced the Dock; `AppleDock.restore()`
+gives back a Dock that such a version hid.
 
-### Islands style (v3) and contexts
+- **Position:** `DockWindowController` moves the panel when any part of the bar is dragged (more than
+  4 points, otherwise it is a click). `BarPlacement` in LambaCore stores the place as a share of the
+  free room plus the display, so the bar grows away from its edge and stays on the screen. It snaps
+  to the edges and the center. `visibleFrame` keeps it clear of the menu bar and the macOS Dock.
+- **Size:** the content reports its natural size to `DockLayout`, and the window follows.
+- **Popovers** (`DockPopover`) open above their item, or below it near the top of the screen.
 
-Settings → Dock → Style "Islands": separate floating islands — time/LED/battery, Claude (one icon),
-live items (permission, meeting, music), the current context's apps (window-count bars, hover names,
-window list via Accessibility), and shelf + quick toggles + Trash.
+### Contexts
 
-**Contexts** (Settings → Contexts; `LambaCore/DockContexts.swift`, `LambaApp/Contexts/`): each has its
-apps, rules (time range, display, Wi-Fi, front app, mirroring; first match wins, a hand pick lasts
+**Contexts** (Settings → Contexts; `LambaCore/DockContexts.swift`, `LambaApp/Contexts/`): each has
+rules (time range, display, Wi-Fi, front app, mirroring; first match wins, a hand pick lasts
 until the rules' answer changes) and a look applied on switch: wallpaper (built-in or file),
-light/dark (Apple Events), Dock tint, LED flash, a Shortcuts shortcut (e.g. Focus), apps to
+light/dark (Apple Events), bar tint, LED flash, a Shortcuts shortcut (e.g. Focus), apps to
 open/hide. Lamba saves the user's own wallpaper/appearance before first changing them and restores
 them when a context leaves the field unset. Wi-Fi rules ask for Location access (macOS 14+ needs it
 to read the network name). Quick toggles: Do Not Disturb (via chosen shortcuts — no public Focus
 API), keep awake, dark mode, microphone.
 
-Every Dock style shows the current context's apps. Only Islands has a context chip, so elsewhere a
-pin, unpin or move made on the Dock goes to all contexts while they hold the same apps.
+With more than one context the bar has a chip that shows the active one and switches by hand.
 
 ### Strip and islands: shared tiles
 
-- **Windows:** both show window counts under apps and list the windows on hover (two or more;
-  titles need Accessibility). `WindowListHover` holds the hover logic.
 - **Shelf** (`ShelfList`): the newest 20 files, kept for drag-out, AirDrop and copying paths. Files
   arrive by dropping them on the right-hand tiles (the other half of the drop converts), with
   "Add to shelf" on a recent download, or with `lamba shelf add` (request `shelf`, absolute paths,
   local callers only). `AppDelegate` owns the one `ShelfModel`.
 - **Clipboard pins** (`ClipboardList`): up to 10, on top of the 20 recent copies; they survive
-  Clear, not quitting or turning the tile or the Dock off (nothing is written to disk).
+  Clear, not quitting or turning the tile or the bar off (nothing is written to disk).
 
 ### Live capsules (strip style)
 
@@ -203,7 +200,7 @@ Appear only while something is happening:
   (Settings → Integrations → Install adds them to `~/.claude/settings.json`, keeping a backup).
   "Waiting" flashes orange, "done" flashes green; stale sessions expire after 30 minutes.
   `PreToolUse` → `lamba agent tool --hook` shows what Claude is doing ("Editing · Dock.swift").
-  `PermissionRequest` → `lamba agent permission --hook` puts **Allow / Deny** in the Dock; the CLI
+  `PermissionRequest` → `lamba agent permission --hook` puts **Allow / Deny** in the bar; the CLI
   waits (up to ~10 min) and prints Claude Code's decision JSON. Right-click → "Ask in terminal",
   a timeout, or Lamba not running all fall back to the normal terminal prompt.
   While a prompt is pending or a session is waiting, the orange flash repeats every 2 minutes

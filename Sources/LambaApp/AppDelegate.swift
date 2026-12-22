@@ -47,9 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.statisticsWindow = statisticsWindow
         self.statusItem = statusItem
-        let dock = DockWindowController(model: model, shelf: shelf)
-        model.reimportDock = { [weak dock] in dock?.reimportApps() }
-        self.dock = dock
+        dock = DockWindowController(model: model, shelf: shelf)
         self.settingsWindow = settingsWindow
         light.onChange = { [weak statusItem, light, activity] in
             activity.lightModeChanged(light.mode)

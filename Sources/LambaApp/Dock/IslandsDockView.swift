@@ -16,6 +16,9 @@ extension ContextEngine {
         guard let current, current.look.tintDock else { return nil }
         return Color(nsColor: current.color.color)
     }
+
+    /// One context needs no switcher.
+    var showsChip: Bool { contexts.count > 1 && current != nil }
 }
 
 enum IslandMetrics {
@@ -25,46 +28,32 @@ enum IslandMetrics {
     static let tile: CGFloat = 40
 }
 
-/// The v3 "Islands" Dock: separate floating islands in a bottom-aligned row.
+/// The "islands" style: separate floating islands in a row.
 ///
-/// `[ time ] [ Claude ] [ live ] [ context · apps ] [ shelf · toggles · trash ]`
+/// `[ time ] [ Claude ] [ live ] [ context ] [ shelf · tiles · toggles ]`
 ///
 /// Unlike the strip it follows the system appearance, and each island grows on its own.
 struct IslandsDockView: View {
-    @ObservedObject var dock: DockModel
     @ObservedObject var model: AppModel
-    @ObservedObject var layout: DockLayout
     @ObservedObject var contexts: ContextEngine
     let shelf: ShelfModel
     let toggles: QuickToggles
     @ObservedObject var meetings: MeetingMonitor
     @ObservedObject var nowPlaying: NowPlayingMonitor
 
-    @StateObject private var windowCounts = WindowCounts()
-    @State private var launching: Set<String> = []
-    /// Tile frames in window coordinates. Hover comes from the Dock's own pointer tracking
-    /// because SwiftUI hover doesn't fire while Lamba isn't the active app.
-    @State private var tileFrames: [String: CGRect] = [:]
-    @StateObject private var windowList = WindowListHover()
     @AppStorage(Preferences.Key.dockDownloads) private var showDownloads = true
     @AppStorage(Preferences.Key.dockClipboard) private var showClipboard = true
     @AppStorage(Preferences.Key.dockConvert) private var showConvert = true
     @AppStorage(Preferences.Key.dockSystemStatus) private var showSystem = true
 
-    private var hovered: String? {
-        guard let x = layout.pointerX else { return nil }
-        return tileFrames.first { $0.value.minX <= x && x <= $0.value.maxX }?.key
-    }
-
     private var tint: Color? { contexts.dockTint }
-    private var appItems: [DockItem] { dock.pinned + dock.others }
 
     private var hasLiveItems: Bool {
         LiveItems.hasContent(model: model, meetings: meetings, nowPlaying: nowPlaying, contexts: contexts)
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: IslandMetrics.gap) {
+        HStack(spacing: IslandMetrics.gap) {
             ClockPill(model: model)
             AgentBubble(model: model)
             if hasLiveItems {
@@ -72,140 +61,42 @@ struct IslandsDockView: View {
                     .modifier(IslandBackground(tint: tint))
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
-            appsIsland
-            HStack(spacing: 4) {
-                ShelfTile(shelf: shelf)
-                if showSystem { SystemStatusTile() }
-                if showClipboard { ClipboardTile() }
-                if showConvert { ConvertTile(acceptsDrop: false) }
-                if showDownloads { DownloadsTile(shelf: shelf) }
-                QuickTogglesButton(toggles: toggles)
-                TrashChip()
+            if contexts.showsChip {
+                ContextChip(contexts: contexts).modifier(IslandBackground(tint: tint))
             }
-            .modifier(IslandBackground(tint: tint))
-            .shelfDropTarget(shelf)
+            tools
         }
-        .reportFrame(to: layout)
-        .padding(.bottom, StripMetrics.bottomMargin)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(.spring(response: 0.38, dampingFraction: 0.85), value: hasLiveItems)
-        .animation(.easeInOut(duration: 0.3), value: contexts.current?.id)
-        .onPreferenceChange(TileFrames.self) { tileFrames = $0 }
-        .onChange(of: appItems.filter(\.isRunning).map(\.path)) { running in
-            launching.subtract(running)
-        }
-        .onChange(of: hovered) { hoverChanged(to: $0) }
-        .tracksWindows(windowCounts, dock: dock)
-    }
-
-    // MARK: Apps island
-
-    private var appsIsland: some View {
-        ShrinkToFit(value: rowState, sizes: [IslandMetrics.tile, 32, 24, 18]) { appRow(tileSize: $0) }
-        .equatable()
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: appItems.map(\.id))
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: appItems.map(\.isActive))
-        // While a session's finish is announced, the island's content steps aside and its space
-        // becomes the notification, like in the strip.
-        .opacity(model.announcement == nil ? 1 : 0)
-        .scaleEffect(model.announcement == nil ? 1 : 0.96)
-        .allowsHitTesting(model.announcement == nil)
-        .frame(minWidth: model.announcement == nil ? 0 : 320)
-        .overlay {
-            if let session = model.announcement {
-                FinishedBanner(session: session) {
-                    model.dismissAnnouncement()
-                    model.showAgent(session)
-                }
-                .transition(.opacity.combined(with: .scale(scale: 1.04)))
-            }
-        }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.announcement?.id)
+        .animation(.easeInOut(duration: 0.3), value: contexts.current?.id)
+    }
+
+    private var tools: some View {
+        HStack(spacing: 4) {
+            ShelfTile(shelf: shelf)
+            if showSystem { SystemStatusTile() }
+            if showClipboard { ClipboardTile() }
+            if showConvert { ConvertTile(acceptsDrop: false) }
+            if showDownloads { DownloadsTile(shelf: shelf) }
+            QuickTogglesButton(toggles: toggles)
+        }
         .modifier(IslandBackground(tint: tint))
-        // Sized last, so the other islands keep their full width.
-        .layoutPriority(-1)
-    }
-
-    private var chipContext: DockContext? { contexts.contexts.count > 1 ? contexts.current : nil }
-
-    private var rowState: AppRowState {
-        AppRowState(pinned: dock.pinned, others: dock.others, windows: windowCounts.counts, launching: launching, hovered: hovered, context: chipContext)
-    }
-
-    private func appRow(tileSize: CGFloat) -> some View {
-        HStack(spacing: tileSize < 32 ? 2 : 4) {
-            if let context = chipContext {
-                ContextChip(context: context, contexts: contexts)
-                islandDivider
-            }
-            ForEach(dock.pinned) { appTile(for: $0, size: tileSize) }
-            if !dock.pinned.isEmpty, !dock.others.isEmpty { islandDivider }
-            ForEach(dock.others) { appTile(for: $0, size: tileSize) }
-        }
-    }
-
-    private func appTile(for item: DockItem, size: CGFloat) -> some View {
-        tile(for: item, size: size)
-            .transition(.scale(scale: 0.6).combined(with: .opacity))
-    }
-
-    private var islandDivider: some View {
-        Capsule().fill(Color.primary.opacity(0.14)).frame(width: 1, height: 24).padding(.horizontal, 2)
-    }
-
-    private func tile(for item: DockItem, size: CGFloat) -> some View {
-        IslandTile(
-            item: item,
-            size: size,
-            isLaunching: launching.contains(item.path),
-            windows: windowCounts.counts[item.path] ?? 0,
-            dock: dock,
-            open: {
-                windowList.cancel()
-                if !item.isRunning {
-                    // Some apps (Apps, Launchpad) never show up as running; stop pulsing after a while.
-                    let path = item.path
-                    launching.insert(path)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 8) { launching.remove(path) }
-                }
-                dock.open(item)
-            }
-        )
-        .overlay(alignment: .top) {
-            if hovered == item.id {
-                NameLabel(text: item.name)
-                    .offset(y: -36)
-                    .transition(.opacity.combined(with: .offset(y: 4)))
-                    .allowsHitTesting(false)
-            }
-        }
-        .background(GeometryReader { proxy in
-            Color.clear.preference(key: TileFrames.self, value: [item.id: proxy.frame(in: .global)])
-        })
-        .animation(.easeOut(duration: 0.15), value: hovered)
-    }
-
-    // MARK: Window list
-
-    private func hoverChanged(to id: String?) {
-        windowList.pointerMoved(
-            to: appItems.first { $0.id == id },
-            counts: windowCounts,
-            anchor: { id.flatMap { tileFrames[$0] } },
-            isStillHovered: { hovered == id }
-        )
+        .shelfDropTarget(shelf)
     }
 }
 
 // MARK: - Context
 
-/// The active context at the head of the apps; a click lists the others.
-private struct ContextChip: View {
-    let context: DockContext
-    let contexts: ContextEngine
+/// The active context; a click lists the others.
+struct ContextChip: View {
+    @ObservedObject var contexts: ContextEngine
     @State private var frame: CGRect = .zero
 
     var body: some View {
+        if let context = contexts.current { chip(for: context) }
+    }
+
+    private func chip(for context: DockContext) -> some View {
         HStack(spacing: 5) {
             Circle().fill(Color(nsColor: context.color.color)).frame(width: 7, height: 7)
             Text(context.name)
@@ -282,13 +173,6 @@ private struct IslandBackground: ViewModifier {
                 }
                 .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
             }
-    }
-}
-
-private struct TileFrames: PreferenceKey {
-    static var defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue()) { $1 }
     }
 }
 
@@ -457,53 +341,5 @@ private struct MacBattery: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(device.name): \(device.percent)%")
-    }
-}
-
-/// An app icon with one small bar per open window beneath it.
-private struct IslandTile: View {
-    let item: DockItem
-    let size: CGFloat
-    let isLaunching: Bool
-    let windows: Int
-    @ObservedObject var dock: DockModel
-    let open: () -> Void
-
-    @State private var isTargeted = false
-    @State private var pulse = false
-
-    var body: some View {
-        Image(nsImage: item.icon)
-            .resizable()
-            .interpolation(.high)
-            .frame(width: size, height: size)
-            .opacity(isLaunching && pulse ? 0.45 : 1)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.primary.opacity(isTargeted ? 0.18 : item.isActive ? 0.1 : 0)))
-            .overlay(alignment: .bottom) { windowBars }
-            .padding(.horizontal, size < 32 ? 1 : 2)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: open)
-            .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
-                FileDrop.load(providers) { dock.open($0, with: item) }
-                return true
-            }
-            .contextMenu { AppMenu(item: item, dock: dock, open: open) }
-            .onChange(of: isLaunching) { launching in
-                withAnimation(launching ? .easeInOut(duration: 0.45).repeatForever() : .default) { pulse = launching }
-            }
-            .accessibilityButton(item.name, action: open)
-    }
-
-    /// 6×2 bars, at most four; they sit in the island's bottom padding.
-    private var windowBars: some View {
-        HStack(spacing: 2) {
-            ForEach(0..<min(windows, 4), id: \.self) { _ in
-                Capsule()
-                    .fill(Color.primary.opacity(item.isActive ? 0.85 : 0.55))
-                    .frame(width: 6, height: 2)
-            }
-        }
-        .offset(y: 5)
-        .animation(.easeOut(duration: 0.2), value: windows)
     }
 }

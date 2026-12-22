@@ -25,11 +25,7 @@ enum Preferences {
         static let hapticPulses = "hapticPulses"
         static let dockEnabled = "dockEnabled"
         static let dockStyle = "dockStyle"
-        static let hideAppleDock = "hideAppleDock"
-        static let dockIconSize = "dockIconSize"
-        static let dockMagnification = "dockMagnification"
-        static let dockPinnedPaths = "dockPinnedPaths"
-        static let dockPinsAdopted = "dockPinsAdopted"
+        static let barPlacement = "barPlacement"
         static let dockDownloads = "dockDownloads"
         static let dockClipboard = "dockClipboard"
         static let dockConvert = "dockConvert"
@@ -68,9 +64,6 @@ enum Preferences {
             Key.hapticPulses: HapticStyle.default.pulses,
             Key.dockEnabled: false,
             Key.dockStyle: DockStyle.strip.rawValue,
-            Key.hideAppleDock: true,
-            Key.dockIconSize: 48.0,
-            Key.dockMagnification: 1.6,
             Key.dockDownloads: true,
             Key.dockClipboard: true,
             Key.dockConvert: true,
@@ -119,21 +112,13 @@ enum Preferences {
     }
     static var dockEnabled: Bool { store.bool(forKey: Key.dockEnabled) }
     static var dockStyle: String { store.string(forKey: Key.dockStyle) ?? DockStyle.strip.rawValue }
-    static var hideAppleDock: Bool { store.bool(forKey: Key.hideAppleDock) }
-    static var dockIconSize: Double { store.double(forKey: Key.dockIconSize) }
-    static var dockMagnification: Double { store.double(forKey: Key.dockMagnification) }
-
-    /// `nil` until the user changes the Dock; then the apps are imported from the system Dock.
-    static var dockPinnedPaths: [String]? {
-        get { store.stringArray(forKey: Key.dockPinnedPaths) }
-        set { store.set(newValue, forKey: Key.dockPinnedPaths) }
+    /// Where the user dragged the bar.
+    static var barPlacement: BarPlacement {
+        get { store.data(forKey: Key.barPlacement).flatMap { try? JSONDecoder().decode(BarPlacement.self, from: $0) } ?? .standard }
+        set { store.set(try? JSONEncoder().encode(newValue), forKey: Key.barPlacement) }
     }
 
-    /// Whether the contexts have taken over the global pin list.
-    static var dockPinsAdopted: Bool {
-        get { store.bool(forKey: Key.dockPinsAdopted) }
-        set { store.set(newValue, forKey: Key.dockPinsAdopted) }
-    }
+    static func resetBarPlacement() { store.removeObject(forKey: Key.barPlacement) }
 
     static var longBreakMinutes: Double { store.double(forKey: Key.longBreakMinutes) }
     static var sessionsBeforeLongBreak: Int { store.integer(forKey: Key.sessionsBeforeLongBreak) }

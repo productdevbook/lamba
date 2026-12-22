@@ -35,7 +35,7 @@ struct LiveCapsules: View {
     static let transition = AnyTransition.scale(scale: 0.6).combined(with: .opacity)
 }
 
-/// The capsules without the agent icon: a permission prompt, a context switch to undo, the next
+/// The capsules without the agent icon: a permission prompt, a finished session, a context switch to undo, the next
 /// meeting, the playing song.
 /// The strip puts them after the agent icon; the islands Dock gives the icon its own island and
 /// shows these in a "live" island only while there is something to show.
@@ -47,12 +47,20 @@ struct LiveItems: View {
 
     /// Whether any capsule would be shown, so a host can drop its container when empty.
     static func hasContent(model: AppModel, meetings: MeetingMonitor, nowPlaying: NowPlayingMonitor, contexts: ContextEngine) -> Bool {
-        model.permission != nil || contexts.lastSwitch != nil || meetings.meeting != nil || nowPlaying.track != nil
+        model.permission != nil || model.announcement != nil || contexts.lastSwitch != nil || meetings.meeting != nil || nowPlaying.track != nil
     }
 
     var body: some View {
         if let prompt = model.permission {
             PermissionCapsule(prompt: prompt, answer: model.answerPermission, show: { model.showAgent() }).transition(LiveCapsules.transition)
+        }
+        if let session = model.announcement {
+            FinishedBanner(session: session) {
+                model.dismissAnnouncement()
+                model.showAgent(session)
+            }
+            .frame(width: 280)
+            .transition(LiveCapsules.transition)
         }
         if contexts.lastSwitch != nil {
             ContextUndoCapsule(contexts: contexts).transition(LiveCapsules.transition)

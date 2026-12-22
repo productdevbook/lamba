@@ -31,7 +31,7 @@ enum PanelSnapshots {
         saveStrip(shelf: shelf, to: "\(directory)/strip-shelf.png")
         for dark in [false, true] {
             save(HStack(spacing: 4) { SystemStatusTile(); ClipboardTile() }.padding(8), dark: dark, to: "\(directory)/tools-tile-\(dark ? "dark" : "light").png")
-            save(HStack(spacing: 4) { DownloadsTile(shelf: shelf); TrashChip() }.padding(8), dark: dark, to: "\(directory)/downloads-tile-\(dark ? "dark" : "light").png")
+            save(DownloadsTile(shelf: shelf).padding(8), dark: dark, to: "\(directory)/downloads-tile-\(dark ? "dark" : "light").png")
             let suffix = dark ? "dark" : "light"
             let idle = makeModel { light, _ in light.set(.solid(.green)) }
             save(PanelView(model: idle), dark: dark, to: "\(directory)/panel-idle-\(suffix).png")
@@ -75,10 +75,13 @@ enum PanelSnapshots {
     private static func saveStrip(shelf: ShelfModel, to path: String) {
         let model = makeModel { _, _ in }
         let layout = DockLayout()
-        let strip = StripDockView(
-            dock: DockModel(contexts: model.contexts), model: model, layout: layout, meetings: MeetingMonitor(),
-            nowPlaying: NowPlayingMonitor(), contexts: model.contexts, shelf: shelf, toggles: QuickToggles())
-        save(strip.frame(width: 1400, height: layout.windowHeight), dark: true, to: path)
+        for style in DockStyle.allCases {
+            layout.style = style
+            let bar = DockRootView(
+                layout: layout, model: model, contexts: model.contexts, shelf: shelf, toggles: QuickToggles(),
+                meetings: MeetingMonitor(), nowPlaying: NowPlayingMonitor())
+            save(bar.frame(width: 1000, height: 120), dark: true, to: path.replacingOccurrences(of: "strip", with: style.rawValue))
+        }
     }
 
     private static func makeModel(_ setUp: (LightController, PomodoroController) -> Void) -> AppModel {

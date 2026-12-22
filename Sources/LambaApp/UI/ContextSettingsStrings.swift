@@ -17,13 +17,8 @@ extension L10n {
     static var ctxLastOne: String { tr("ctxset.lastOne") }
     static var ctxName: String { tr("ctxset.name") }
     static var ctxColor: String { tr("ctxset.color") }
-    static var ctxApps: String { tr("ctxset.apps") }
-    static var ctxAppsEmpty: String { tr("ctxset.appsEmpty") }
     static var ctxAddApp: String { tr("ctxset.addApp") }
     static func ctxRemoveApp(_ value: String) -> String { format("ctxset.removeApp", value) }
-    static var ctxMoveLeft: String { tr("ctxset.moveLeft") }
-    static var ctxMoveRight: String { tr("ctxset.moveRight") }
-    static var ctxShowOthers: String { tr("ctxset.showOthers") }
     static var ctxRules: String { tr("ctxset.rules") }
     static var ctxRulesEmpty: String { tr("ctxset.rulesEmpty") }
     static var ctxAddRule: String { tr("ctxset.addRule") }

@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import LambaCore
 
-/// Owns the user's Dock contexts and decides which one is active.
+/// Owns the user's contexts and decides which one is active.
 ///
 /// Rules are re-checked on a timer and on display/front-app changes (`ContextEnvironmentMonitor`);
 /// a hand-picked context wins until the rules' answer changes (`ContextSelection`). Every switch
@@ -90,8 +90,7 @@ final class ContextEngine: ObservableObject {
     func add(name: String) -> DockContext {
         let used = Set(contexts.map(\.color))
         let color = ContextColor.allCases.first { !used.contains($0) } ?? .purple
-        let appPaths = contexts.first(where: { $0.id == defaultID })?.appPaths ?? contexts.first?.appPaths ?? []
-        let context = DockContext(name: name, color: color, appPaths: appPaths)
+        let context = DockContext(name: name, color: color)
         contexts.append(context)
         if defaultID == nil { defaultID = context.id }
         save()
@@ -230,8 +229,7 @@ final class ContextEngine: ObservableObject {
             if !saved.contains(where: { $0.id == defaultID }) { defaultID = saved.first?.id }
         } else {
             let names = DefaultContexts.Names(work: L10n.ctxWork, personal: L10n.ctxPersonal, presenting: L10n.ctxPresenting)
-            let apps = Preferences.dockPinnedPaths ?? AppleDock.pinnedAppPaths()
-            let made = DefaultContexts.make(names: names, appPaths: apps)
+            let made = DefaultContexts.make(names: names)
             contexts = made.contexts
             defaultID = made.defaultID
             save()

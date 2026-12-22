@@ -34,7 +34,7 @@ final class LookBaselineTests: XCTestCase {
     }
 
     func testDefaultContexts() {
-        let result = DefaultContexts.make(names: .init(work: "W", personal: "P", presenting: "R"), appPaths: ["/A.app"])
+        let result = DefaultContexts.make(names: .init(work: "W", personal: "P", presenting: "R"))
         XCTAssertEqual(result.contexts.map(\.name), ["W", "P", "R"])
         XCTAssertEqual(result.defaultID, result.contexts[1].id)
         XCTAssertTrue(result.contexts[1].rules.isEmpty)

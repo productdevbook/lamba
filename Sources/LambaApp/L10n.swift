@@ -82,10 +82,10 @@ enum L10n {
 
     static let dockTab = tr("dock.tab")
     static let dockEnabled = tr("dock.enabled")
-    static let dockHideApple = tr("dock.hideApple")
-    static let dockHideAppleFooter = tr("dock.hideAppleFooter")
-    static let dockSize = tr("dock.size")
     static let dockStyle = tr("dock.style")
+    static let barPosition = tr("bar.position")
+    static let barPositionReset = tr("bar.position.reset")
+    static let barFooter = tr("bar.footer")
 
     static let hooksInstall = tr("hooks.install")
     static let hooksInstalled = tr("hooks.installed")
@@ -145,7 +145,6 @@ enum L10n {
         }
     }
     static let dockStyleStrip = tr("dock.style.strip")
-    static let dockStyleClassic = tr("dock.style.classic")
     static let dockStyleIslands = tr("dock.style.islands")
     static let keyboardFlash = tr("settings.keyboardFlash")
     static let capsLockFlash = tr("settings.capsLockFlash")
@@ -155,22 +154,7 @@ enum L10n {
     static let keyboardNightStart = tr("keyboard.nightStart")
     static let keyboardNightEnd = tr("keyboard.nightEnd")
     static let keyboardBrightness = tr("keyboard.brightness")
-    static let dockStyleStripFooter = tr("dock.style.stripFooter")
-    static let dockMagnification = tr("dock.magnification")
     static let dockAppearance = tr("dock.appearance")
-    static let dockApps = tr("dock.apps")
-    static let dockReimport = tr("dock.reimport")
-    static let dockAppsFooter = tr("dock.appsFooter")
-    static let dockOpen = tr("dock.open")
-    static let dockShow = tr("dock.show")
-    static let dockShowInFinder = tr("dock.showInFinder")
-    static let dockKeep = tr("dock.keep")
-    static let dockRemove = tr("dock.remove")
-    static let dockMoveLeft = tr("dock.moveLeft")
-    static let dockMoveRight = tr("dock.moveRight")
-    static let dockHide = tr("dock.hide")
-    static let dockQuit = tr("dock.quit")
-    static let dockTrash = tr("dock.trash")
     static let dockLambaHelp = tr("dock.lambaHelp")
 
     static func minutes(_ value: Int) -> String { format("minutes", value) }
@@ -328,7 +312,6 @@ enum L10n {
 
 extension L10n {
     static func sessions(_ count: Int) -> String { plural("stats.sessions", count) }
-    static var dockStyleIslandsFooter: String { tr("dock.style.islandsFooter") }
     static var lightEffects: String { tr("light.effects") }
     static func colorName(_ color: ContextColor) -> String { tr("color.\(color.rawValue)") }
     static func wallpaperName(_ wallpaper: BuiltinWallpaper) -> String { tr("wallpaper.\(wallpaper.rawValue)") }

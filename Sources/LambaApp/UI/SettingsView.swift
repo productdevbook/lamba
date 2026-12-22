@@ -21,7 +21,7 @@ struct SettingsView: View {
         var symbol: String {
             switch self {
             case .general: return "gearshape"
-            case .dock: return "dock.rectangle"
+            case .dock: return "capsule"
             case .contexts: return "square.stack.3d.up"
             case .integrations: return "sparkles"
             case .about: return "info.circle"
@@ -86,7 +86,7 @@ struct SettingsView: View {
     private var page: some View {
         switch router.tab {
         case .general: GeneralSettings()
-        case .dock: DockSettings(model: model)
+        case .dock: DockSettings()
         case .contexts: ContextSettingsView(contexts: model.contexts)
         case .integrations: IntegrationSettings(model: model)
         case .about: AboutSettings(model: model)
@@ -318,12 +318,9 @@ struct PomodoroPreferences: View {
 // MARK: - Dock
 
 private struct DockSettings: View {
-    @ObservedObject var model: AppModel
     @AppStorage(Preferences.Key.dockEnabled) private var enabled = false
     @AppStorage(Preferences.Key.dockStyle) private var style = DockStyle.strip
-    @AppStorage(Preferences.Key.hideAppleDock) private var hideAppleDock = true
-    @AppStorage(Preferences.Key.dockIconSize) private var iconSize = 48.0
-    @AppStorage(Preferences.Key.dockMagnification) private var magnification = 1.6
+    @AppStorage(Preferences.Key.barPlacement) private var placement: Data?
     @AppStorage(Preferences.Key.dockDownloads) private var showDownloads = true
     @AppStorage(Preferences.Key.dockClipboard) private var showClipboard = true
     @AppStorage(Preferences.Key.dockConvert) private var showConvert = true
@@ -333,41 +330,23 @@ private struct DockSettings: View {
         Form {
             Section {
                 Toggle(L10n.dockEnabled, isOn: $enabled)
-                Toggle(L10n.dockHideApple, isOn: $hideAppleDock).disabled(!enabled)
+                LabeledContent(L10n.barPosition) {
+                    Button(L10n.barPositionReset, action: Preferences.resetBarPlacement).disabled(placement == nil)
+                }
+                .disabled(!enabled)
             } footer: {
-                Text(L10n.dockHideAppleFooter).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(L10n.barFooter).font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            Section {
+            Section(L10n.dockAppearance) {
                 Picker(L10n.dockStyle, selection: $style) {
                     Text(L10n.dockStyleIslands).tag(DockStyle.islands)
                     Text(L10n.dockStyleStrip).tag(DockStyle.strip)
-                    Text(L10n.dockStyleClassic).tag(DockStyle.classic)
                 }
                 .pickerStyle(.segmented)
-                if style == .classic {
-                    LabeledContent(L10n.dockSize) {
-                        Slider(value: $iconSize, in: 32...80, step: 4)
-                    }
-                    LabeledContent(L10n.dockMagnification) {
-                        Slider(value: $magnification, in: 1...2.2, step: 0.1)
-                    }
-                } else {
-                    Toggle(L10n.dockShowDownloads, isOn: $showDownloads)
-                    Toggle(L10n.clipboardShow, isOn: $showClipboard)
-                    Toggle(L10n.convertShowTile, isOn: $showConvert)
-                    Toggle(L10n.systemShow, isOn: $showSystem)
-                    Text(style == .islands ? L10n.dockStyleIslandsFooter : L10n.dockStyleStripFooter).font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-            } header: {
-                Text(L10n.dockAppearance)
-            }
-            .disabled(!enabled)
-            Section {
-                Button(L10n.dockReimport, action: model.reimportDock)
-            } header: {
-                Text(L10n.dockApps)
-            } footer: {
-                Text(L10n.dockAppsFooter).font(.system(size: 11)).foregroundStyle(.secondary)
+                Toggle(L10n.systemShow, isOn: $showSystem)
+                Toggle(L10n.clipboardShow, isOn: $showClipboard)
+                Toggle(L10n.convertShowTile, isOn: $showConvert)
+                Toggle(L10n.dockShowDownloads, isOn: $showDownloads)
             }
             .disabled(!enabled)
         }

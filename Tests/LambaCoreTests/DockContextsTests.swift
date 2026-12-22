@@ -62,11 +62,20 @@ final class DockContextsTests: XCTestCase {
 
     func testCodableRoundTrip() throws {
         let context = DockContext(
-            name: "Work", color: .blue, appPaths: ["/Applications/Safari.app"],
+            name: "Work", color: .blue,
             rules: [ContextRule(trigger: .schedule(weekdays: [2, 3], startMinute: 540, endMinute: 1080)), ContextRule(trigger: .mirroring)],
             look: ContextLook(wallpaper: "builtin:navy", appearance: .dark, flashColor: .green, shortcut: "Work Focus", hideApps: ["/Applications/Music.app"])
         )
         let decoded = try JSONDecoder().decode(DockContext.self, from: JSONEncoder().encode(context))
         XCTAssertEqual(decoded, context)
+    }
+
+    /// Up to 0.3 contexts also held the Dock's apps.
+    func testContextsSavedWithAppsStillLoad() throws {
+        let context = DockContext(name: "Work", color: .blue)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(context)) as? [String: Any])
+        json["appPaths"] = ["/Applications/Safari.app"]
+        json["showOtherRunningApps"] = true
+        XCTAssertEqual(try JSONDecoder().decode(DockContext.self, from: JSONSerialization.data(withJSONObject: json)), context)
     }
 }
